@@ -11,6 +11,18 @@ The project is deliberately not a whole-page hash watcher. It understands models
 
 Both dashboards are server-rendered, dependency-free, responsive across desktop/tablet/mobile, and expose no Worker secrets.
 
+Public machine-readable endpoints: `/catalog`, `/zen/catalog`,
+`/usage-yield?plan=go` (also `go-plus` and `go-teams`), and
+`/zen/usage-yield`. Reference request counts use a fixed historical
+16-workload benchmark, not current provider-published request profiles or
+account-specific remaining quota. Structured catalog observations expose their
+freshness; the last verified economics remain stale during degraded responses.
+
+For local cross-repository verification against OpenFork, run
+`bun scripts/check-openfork-parity.mjs --live` from this checkout.
+The script compares captured fixtures and the live public catalog (no keys or
+inference calls). Use `--openfork` with an alternate checkout path if needed.
+
 ---
 
 ## OpenCode Go monitoring
@@ -19,22 +31,22 @@ Go is monitored from three complementary surfaces rather than treating any singl
 
 ### Sources
 
-1. `https://opencode.ai/zen/go/v1/models` — **authoritative public Go availability catalog**. This is the machine-readable list of model IDs OpenCode currently advertises through the Go API namespace.
-2. `https://opencode.ai/go` — Go/Go Plus comparison chart: independent 5-hour request estimates, monthly dollar allowances, explicit unlimited/free-preview signals, and region markers.
-3. `https://opencode.ai/docs/go/` — both Go and Go Plus monthly-limit/pricing and request-estimate tables, token pricing, request profiles, and policy notes.
+1. `https://opencode.ai/inference/go/v1/models` — **authoritative API-first economics and availability catalog** (legacy alias: `https://opencode.ai/zen/go/v1/models`). It carries canonical IDs, model type, context/output limits, per-plan `go.monthly_usage` (`go`, `go-plus`, `go-teams`, or `null`), training/ZDR/limited-region flags, list prices with cache/context overrides, and UTC/service-tier/date multipliers.
+2. `https://opencode.ai/console/go` — Go Console landing chart: curated per-plan 5-hour request estimates, per-plan monthly allowances, explicit `∞` state, and limited-time/region notes (legacy `https://opencode.ai/go` serves the same document).
+3. `https://opencode.ai/docs/console/go/` — Go Console docs: plan cards, 5-hour/weekly/monthly allowance policy, privacy retention table, decision/embedding list prices, endpoint/Model ID notes, and policy wording.
 
-As of October 8, 2026, the Go landing chart's `go-plan-chart` representation shows a curated subset of models. Each row contains paired Go/Go Plus requests and monthly dollar allowances; the docs render both plans' tables into the same SSR document. Go remains the historical Usage Yield baseline. Go Plus is independently monitored in `chart[*].plusRequests5h`, `chart[*].plusMonthlyAllowanceUsd`, `docs.requestsPlus`, and `docs.pricingPlus`, with tier-labeled semantic alerts. Previously stored one-plan snapshots can silently acquire the new fields without fabricated numeric transitions. Go API availability is a separate dimension from curated chart membership.
+The current Console comparison uses one `data-layer="model-table"` with `data-model` rows and semantic `data-allowance-type` / `data-plan` cells. Plan keys are read from markup rather than inferred by column position. Historical `go-plan-chart`, `go-usage`, `limit-graph`, and `data-item` representations remain supported for baseline compatibility.
 
-The API catalog and docs are intentionally **not required to contain identical model sets**. OpenCode can expose a model through the Go API before the human-facing docs or economic tables are updated. The watcher therefore treats an API-only model as a real availability state, not as a parser failure or automatic docs mismatch.
+The API catalog and docs are intentionally **not required to contain identical model sets**. OpenCode can expose a model through the API before the human-facing docs or economic tables are updated. The watcher therefore treats an API-only model as a real availability state, not as a parser failure or automatic docs mismatch. Decision, embedding, image, realtime, transcription, and video models remain distinct from chat models.
 
-The Go models API also emits a fresh `created` timestamp on every response. The watcher canonicalizes the catalog before fingerprinting, ignores that volatile timestamp, sorts model IDs, and tracks only stable availability/metadata. Polling the API therefore does not generate false changes on every request.
+The API catalog is canonicalized before fingerprinting: volatile `created` timestamps and row ordering are ignored, while stable identity, type, limits, pricing regimes, privacy flags, and unfamiliar residual fields remain monitored. A temporary bare OpenAI-shaped response does not silently erase structured economics; the last verified catalog is preserved as `last-good` and remains **stale** until the structured payload recovers.
 
 ### Semantic changes
 
 | Category | Detected change | Telegram treatment |
 | --- | --- | --- |
 | Model lifecycle | request-table model added / removed | rich `NEW MODEL` / `MODEL REMOVED` card |
-| **API availability** | model added / removed from `/zen/go/v1/models` | dedicated Go API model availability card |
+| **API availability** | model added / removed from `/inference/go/v1/models` | dedicated Go API model availability card |
 | **API metadata** | stable advertised API metadata changes | dedicated Go API metadata card |
 | Request limits | Go or Go Plus 5-hour / weekly / monthly estimate changed | grouped per-model, tier-labeled percentage deltas |
 | Usage-window policy | 5-hour / weekly / monthly allowance relationship changed | grouped policy card |
@@ -59,10 +71,11 @@ When the API source is introduced to an existing installation, its current catal
 
 ## OpenCode Zen monitoring
 
-Zen is intentionally monitored from the two surfaces that actually carry machine-useful state:
+Zen is monitored from three surfaces that carry machine-useful state:
 
-1. `https://opencode.ai/zen/v1/models` — **authoritative availability** list.
+1. `https://opencode.ai/inference/v1/models` — **authoritative availability and structured-economics** list (legacy alias: `https://opencode.ai/zen/v1/models`), including type, canonical ID, limits, raw cost nodes, cache-write TTL regimes, and service-tier/date multipliers.
 2. `https://opencode.ai/docs/zen/` — human-readable model catalog, model IDs, endpoints, AI SDK routing, pricing, free-model notes, policy text, and deprecations.
+3. `https://opencode.ai/console/zen` — Console pricing landing table: current displayed price, struck list price, explicit sale labels, and cache-read/write columns. This is the promotion-presentation surface, not availability authority.
 
 `https://opencode.ai/zen/` is **not monitored**. It is a marketing/product surface and does not provide the structured catalog/economic information this watcher cares about.
 
@@ -178,6 +191,37 @@ After   …new metadata…
 ```
 
 ---
+---
+
+## Usage Yield V2 and public API
+
+`GET /usage-yield?plan=go|go-plus|go-teams` returns the API-first Go ranking. The default plan is `go`; an invalid plan returns `400` with the accepted plan list, and a legacy snapshot without a structured catalog returns `409` for non-default plan requests. `GET /zen/usage-yield` returns the Zen ranking. Both responses are public, cacheable for 60 seconds, and include provenance.
+
+Ranking uses **16 pinned historical benchmark shapes** for reproducible cross-product comparisons. They are deliberately **not claimed to be currently published Go request profiles or live provider telemetry**. The dashboard and JSON label this basis as `pinned-historical-benchmark-prior` / `standardized-workload-prior`.
+
+Each paid entry carries two pricing bases:
+
+- **expected weekly** — the published weekly schedule is evaluated across UTC/service-tier/date regimes and medianed across the pinned workload shapes;
+- **instant** — the exact catalog observation time is used, preserving peak/off-peak, cache-write TTL, service-tier, and date effects.
+
+The primary rank uses expected weekly cost. Instant values are shown separately and are not substituted into the monthly-capacity rank.
+
+### Provenance and staleness
+
+`GET /catalog` and `GET /zen/catalog` return structured JSON only; monitored HTML, residual markup, tokens, and secrets are never included. Provenance separates:
+
+- `semanticCheckedAt` — when the full semantic snapshot was last written because a monitored source changed;
+- `catalogFetchedAt` / `catalogObservedAt` — the effective latest successful structured-catalog validation;
+- `sourceValidatedAt` — the latest successful validation across the configured sources;
+- `catalogSource` — `api`, `last-good`, `unknown`, or unavailable;
+- `catalogFreshness`, `snapshotStale`, `stale`, and `staleReason`.
+
+Unchanged fingerprint/`304` polls update only the tiny HOT validator record, not the full semantic snapshot. This lets catalog freshness advance truthfully without rewriting the snapshot every poll. A `last-good` catalog is always stale, even when `semanticCheckedAt` or another source is recent. A recent `semanticCheckedAt` caused only by HTML/docs changes is never used as evidence that the API catalog was freshly observed.
+
+Go catalog rows distinguish `monthlyUsageState` / `allowanceState` as `present`, `null`, `missing`, or `unsupported`, so a published `null` allowance is not confused with absent data. Zen catalog rows include canonical identity, type, ownership, limits, endpoint routing, structured pricing, and the raw `cost` node.
+
+---
+
 
 ## Failure-safe architecture
 
@@ -246,10 +290,11 @@ Both monitors are designed around Cloudflare Free-tier efficiency:
 5. if validators are absent or unsuitable, native `crypto.subtle` SHA-256 gates semantic parsing
 6. the Go models API is canonicalized before fingerprinting so its volatile `created` timestamp cannot dirty state
 7. only changed sources are reparsed; unchanged sources reuse the baseline
-8. unchanged checks do not rewrite the semantic snapshot
-9. heartbeat metadata persists only about hourly
+8. unchanged checks do not rewrite the semantic snapshot; they update only a tiny HOT record containing per-source validation timestamps
+9. heartbeat metadata persists only about hourly, separately from per-poll source validation freshness
 10. Go and Zen scheduled work runs concurrently and fails independently
 11. expensive residual normalization only runs after a monitored source actually changes
+12. the tiny HOT validation record is refreshed each poll so catalog freshness is truthful; at the 10-minute cadence this stays well inside the Workers Free KV write budget, and the full semantic snapshot is still not rewritten
 
 Source GETs get up to two safe retries on transient network/timeout/5xx failures. Telegram POSTs are deliberately **not** automatically retried because an ambiguous POST retry could duplicate an alert.
 
@@ -294,6 +339,10 @@ Separate real changes published in different polling snapshots can still generat
 - `GET /zen` — Zen dashboard
 - `GET /health` — compact Go health state
 - `GET /zen/health` — compact Zen health + current model/free counts
+- `GET /catalog` — public Go structured catalog + provenance/staleness
+- `GET /zen/catalog` — public Zen structured catalog + provenance/staleness
+- `GET /usage-yield?plan=go|go-plus|go-teams` — public Go Usage Yield V2 JSON
+- `GET /zen/usage-yield` — public Zen Usage Yield V2 JSON
 - `GET /dashboard.js` — Go dashboard client behavior
 - `GET /zen-dashboard.js` — Zen dashboard client behavior
 
@@ -341,17 +390,18 @@ npx wrangler secret put ADMIN_TOKEN
 The committed non-secret source configuration is:
 
 ```toml
-OPENCODE_GO_URL = "https://opencode.ai/go"
-OPENCODE_DOCS_URL = "https://opencode.ai/docs/go/"
-OPENCODE_GO_MODELS_URL = "https://opencode.ai/zen/go/v1/models"
+OPENCODE_GO_URL = "https://opencode.ai/console/go"
+OPENCODE_DOCS_URL = "https://opencode.ai/docs/console/go/"
+OPENCODE_GO_MODELS_URL = "https://opencode.ai/inference/go/v1/models"
+OPENCODE_ZEN_URL = "https://opencode.ai/console/zen"
 OPENCODE_ZEN_DOCS_URL = "https://opencode.ai/docs/zen/"
-OPENCODE_ZEN_MODELS_URL = "https://opencode.ai/zen/v1/models"
+OPENCODE_ZEN_MODELS_URL = "https://opencode.ai/inference/v1/models"
 TIMEZONE = "America/Chicago"
 NOTIFY_ON_BOOTSTRAP = "true"
 NOTIFY_ON_ZEN_BOOTSTRAP = "true"
 ```
 
-`OPENCODE_GO_MODELS_URL` enables the machine-readable Go availability watcher. On migration from an older baseline, the current API catalog is seeded silently; subsequent stable additions, removals, or metadata changes become semantic Go alerts.
+`OPENCODE_GO_MODELS_URL` enables the API-first structured economics watcher, including all three plan tiers and canonical identity. `OPENCODE_ZEN_URL` enables the Zen Console pricing landing surface. On migration from an older baseline, the current catalog is seeded silently; subsequent stable additions, removals, type/privacy/allowance/price changes, and last-good degradation become semantic alerts.
 
 `NOTIFY_ON_ZEN_BOOTSTRAP=true` means the first successful Zen baseline sends one compact `ZEN WATCH · ARMED` message containing current API/documented/free counts. It does **not** announce every existing model as newly added.
 
@@ -400,7 +450,12 @@ npm run validate
 npm run test:coverage
 npm run cf:dry-run
 node scripts/live-usage-yield-smoke.mjs
+
+# Optional cross-repository economic parity gate (OpenFork TypeScript runtime):
+bun scripts/check-openfork-parity.mjs --live --openfork ../../opencode
 npm run bench
 ```
 
-The regression suite covers the live Go/Go Plus comparison representation, two-plan docs SSR tables, independent plan alerts, old-snapshot compatibility, rejection of ambiguous infinity and missing paired cells, reorder/hydration neutrality, Go parser history, Go models API canonicalization and semantic availability diffs, volatile timestamp suppression, API baseline migration, suspicious catalog shrink protection, semantic diffs, unknown-change fallback, Telegram grouping, delivery safety, transition circuit breakers, conditional-request hot paths, raw-JSON history plus legacy Brotli migration, responsive dashboards, Zen docs/API parsing, free-model lifecycle, discounts/price drops, owner changes, deprecations, Zen unknown-change fallback, Zen route security, independent baseline reset, and Zen `304` fast paths. Syntax and TypeScript checks use cross-platform Node and `tsconfig.json`, so `npm run validate` works on Windows PowerShell as well as Linux CI.
+Set `WATCHER_URL` to also smoke the deployed public `/usage-yield?plan=...`, `/catalog`, and `/zen/catalog` endpoints; omit it to validate live upstream parsing/ranking only.
+
+The regression suite covers the Console API-first catalog, all three plan tiers and query selection, structured context/UTC/cache-write regimes, canonical identity, privacy flags, last-good downgrade guards, old-snapshot compatibility, hot per-source validation timestamps without full-snapshot writes, public catalog/usage-yield provenance and stale semantics, pinned 16-shape calibration disclosure, expected-weekly versus instant pricing, Telegram grouping, conditional-request hot paths, and Zen docs/API/landing parsing. Syntax and TypeScript checks use cross-platform Node and `tsconfig.json`, so `npm run validate` works on Windows PowerShell as well as Linux CI.

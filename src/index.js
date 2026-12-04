@@ -90,8 +90,9 @@ function zenEventTitle(changes) {
   if (types.has("zen_free_model_removed")) return ["🚫 OPENCODE ZEN · FREE MODEL REMOVED", "zen-free", "warning"];
   if (types.has("zen_model_became_free")) return ["🆓 OPENCODE ZEN · MODEL IS NOW FREE", "zen-free", "success"];
   if (types.has("zen_model_no_longer_free")) return ["💳 OPENCODE ZEN · FREE ACCESS ENDED", "zen-free", "warning"];
-  if (types.has("zen_offer_added")) return ["🏷️ OPENCODE ZEN · NEW OFFER / DISCOUNT", "zen-pricing", "success"];
-  if (changes.some((change) => change.type === "zen_price_changed" && typeof change.before === "number" && typeof change.after === "number" && change.after < change.before)) return ["🏷️ OPENCODE ZEN · PRICE DROP", "zen-pricing", "success"];
+  if (types.has("zen_offer_added") || types.has("zen_landing_offer_added")) return ["🏷️ OPENCODE ZEN · NEW OFFER / DISCOUNT", "zen-pricing", "success"];
+  if (types.has("zen_landing_sale_changed")) return ["🏷️ OPENCODE ZEN · SALE CHANGED", "zen-pricing", "info"];
+  if (changes.some((change) => ["zen_price_changed", "zen_landing_price_changed", "zen_model_pricing_changed"].includes(change.type) && typeof change.before === "number" && typeof change.after === "number" && change.after < change.before)) return ["🏷️ OPENCODE ZEN · PRICE DROP", "zen-pricing", "success"];
   if (types.has("zen_model_added")) return ["🆕 OPENCODE ZEN · MODEL ADDED", "zen-model", "info"];
   if (types.has("zen_model_removed")) return ["🗑 OPENCODE ZEN · MODEL REMOVED", "zen-model", "warning"];
   if ([...types].some((type) => type.includes("price") || type.includes("pricing"))) return ["💰 OPENCODE ZEN · PRICING UPDATE", "zen-pricing", "info"];
@@ -110,6 +111,14 @@ function zenChangeSummary(change) {
   if (change.type === "zen_price_changed") return `${change.key} ${change.field}: ${change.before} → ${change.after}`;
   if (change.type === "zen_offer_added") return `Offer/discount added: ${change.after}`;
   if (change.type === "zen_offer_removed") return `Offer/discount removed: ${change.before}`;
+  if (change.type === "zen_landing_price_changed") return `${change.key} displayed ${change.field}: ${change.before ?? "none"} → ${change.after ?? "none"}`;
+  if (change.type === "zen_landing_sale_changed") return `${change.key} sale: ${change.before ?? "none"} → ${change.after ?? "none"}`;
+  if (change.type === "zen_model_pricing_changed") return `${change.key} structured price changed`;
+  if (change.type === "zen_model_metadata_changed") return `${change.key} ${change.field}: ${change.before ?? "none"} → ${change.after ?? "none"}`;
+  if (change.type === "zen_landing_model_added") return `Landing row added: ${change.key}`;
+  if (change.type === "zen_landing_model_removed") return `Landing row removed: ${change.key}`;
+  if (change.type === "zen_landing_offer_added") return `Displayed offer added: ${change.after}`;
+  if (change.type === "zen_landing_offer_removed") return `Displayed offer removed: ${change.before}`;
   if (change.type === "zen_model_owner_changed") return `${change.key} owner: ${change.before ?? "none"} → ${change.after ?? "none"}`;
   if (change.type.startsWith("zen_deprecation")) return `${change.key}: ${change.type.replaceAll("zen_", "").replaceAll("_", " ")}`;
   return `${name}: ${change.type.replaceAll("zen_", "").replaceAll("_", " ")}`;

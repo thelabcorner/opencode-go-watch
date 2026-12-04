@@ -226,7 +226,7 @@ test("schema hardening silently reparses and replaces an untrusted legacy baseli
   assert.deepEqual(result.changes, []);
   assert.equal(telegram.length, 0, "schema migration must not alert from untrusted old semantics");
   const repaired = await readSnapshot(e);
-  assert.equal(repaired.schema, 8);
+  assert.equal(repaired.schema, 9);
   assert.equal(repaired.docs.requests.Hy3.requests5h, 4300);
   assert.equal(repaired.docs.requests.Hy3.limitState, "finite");
   assert.equal(repaired.docs.requests.Hy3.unlimited, false);

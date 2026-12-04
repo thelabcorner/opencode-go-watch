@@ -341,7 +341,7 @@ test("legacy Zen hot-cache schema reparses and silently corrects cached free-pri
   const saved = await env.STATE.get("zen:snapshot:v1", { type: "json" });
   assert.equal(saved.docs.pricing["Big Pickle"].free, true);
   assert.equal(saved.models["big-pickle"].pricing[0].free, true);
-  assert.equal((await env.STATE.get("zen:hot:v1", { type: "json" })).schema, 2);
+  assert.equal((await env.STATE.get("zen:hot:v1", { type: "json" })).schema, 3);
   const next = await runZenWatch(env, {
     fetchImpl: async () => new Response(null, { status: 304 }),
     now: new Date("2026-10-08T20:10:00Z"),
@@ -364,7 +364,7 @@ test("legacy Zen schema rejects accidental 304 responses without discarding the 
     fetchImpl: async (url) => url.includes("models")
       ? new Response(null, { status: 304 })
       : new Response(fx.html, { status: 200 }),
-  }), /requires full docs and API bodies/);
+  }), /requires full docs, API, and landing bodies/);
   assert.equal(await env.STATE.get("zen:snapshot:v1"), baselineBefore);
   assert.equal((await env.STATE.get("zen:hot:v1", { type: "json" })).schema, 1);
 });

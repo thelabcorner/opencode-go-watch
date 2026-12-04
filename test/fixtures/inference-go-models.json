@@ -1,0 +1,1309 @@
+{
+  "object": "list",
+  "data": [
+    {
+      "id": "deepseek-v4.1-flash",
+      "object": "model",
+      "created": 1796332781,
+      "owned_by": "opencode",
+      "name": "DeepSeek V4.1 Flash 1017",
+      "canonical_id": "deepseek/deepseek-v4.1-flash-1017",
+      "type": "chat",
+      "description": "October 17 update of DeepSeek V4.1 Flash with improved reasoning, coding, agentic tasks, and visual understanding",
+      "family": "deepseek-flash",
+      "open_weights": true,
+      "knowledge": "2025-05",
+      "release_date": "2026-10-17",
+      "last_updated": "2026-10-17",
+      "modalities": {
+        "input": [
+          "text",
+          "image/jpeg",
+          "image/png",
+          "image/gif",
+          "image/webp"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "capabilities": {
+        "tools": {
+          "supported": true
+        },
+        "reasoning": {
+          "supported": true,
+          "effort": [
+            "low",
+            "high",
+            "max"
+          ]
+        },
+        "structured_output": true,
+        "temperature": true,
+        "top_p": true,
+        "top_k": true,
+        "system_updates": true,
+        "effort_updates": false
+      },
+      "limit": {
+        "context": 1000000,
+        "output": 384000
+      },
+      "cost": {
+        "text": {
+          "input": {
+            "price": 0.15,
+            "cache": {
+              "read": 0.003
+            }
+          },
+          "output": {
+            "price": 0.6
+          }
+        },
+        "multipliers": [
+          {
+            "when": {
+              "utc_days": {
+                "in": [
+                  "mon",
+                  "tue",
+                  "wed",
+                  "thu",
+                  "fri"
+                ]
+              },
+              "any": [
+                {
+                  "all": [
+                    {
+                      "utc_hours": {
+                        "gte": "01:00"
+                      }
+                    },
+                    {
+                      "utc_hours": {
+                        "lt": "04:00"
+                      }
+                    }
+                  ]
+                },
+                {
+                  "all": [
+                    {
+                      "utc_hours": {
+                        "gte": "06:00"
+                      }
+                    },
+                    {
+                      "utc_hours": {
+                        "lt": "10:00"
+                      }
+                    }
+                  ]
+                }
+              ]
+            },
+            "factor": 2
+          }
+        ]
+      },
+      "api": {
+        "chat-completions": {
+          "base_url": "https://opencode.ai/inference/go/openai/v1",
+          "sdk": {
+            "aisdk": "@ai-sdk/openai-compatible",
+            "opencodeai": "@opencode/ai/providers/openai-compatible"
+          },
+          "compatibility": {
+            "reasoning_field": "reasoning_content"
+          },
+          "capabilities": {
+            "tools": {
+              "choice": [
+                "auto",
+                "none",
+                "required",
+                "tool"
+              ],
+              "updates": []
+            }
+          }
+        }
+      },
+      "recommended_api": "chat-completions",
+      "go": {
+        "monthly_usage": {
+          "go": 100,
+          "go-plus": 200,
+          "go-teams": 105
+        },
+        "training": false,
+        "zdr": true,
+        "limited_regions": false,
+        "featured": true
+      }
+    },
+    {
+      "id": "deepseek-v4-pro",
+      "object": "model",
+      "created": 1796332781,
+      "owned_by": "opencode",
+      "name": "DeepSeek V4 Pro",
+      "canonical_id": "deepseek/deepseek-v4-pro",
+      "type": "chat",
+      "description": "Flagship DeepSeek model for coding, reasoning, and agentic work",
+      "family": "deepseek-pro",
+      "open_weights": true,
+      "knowledge": "2025-05",
+      "release_date": "2026-04-24",
+      "last_updated": "2026-04-24",
+      "modalities": {
+        "input": [
+          "text"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "capabilities": {
+        "tools": {
+          "supported": true
+        },
+        "reasoning": {
+          "supported": true,
+          "effort": [
+            "high",
+            "max"
+          ]
+        },
+        "structured_output": true,
+        "temperature": true,
+        "top_p": true,
+        "top_k": true,
+        "system_updates": false,
+        "effort_updates": false
+      },
+      "limit": {
+        "context": 1000000,
+        "output": 384000
+      },
+      "cost": {
+        "text": {
+          "input": {
+            "price": 0.66,
+            "cache": {
+              "read": 0.022
+            }
+          },
+          "output": {
+            "price": 1.98
+          }
+        },
+        "multipliers": [
+          {
+            "when": {
+              "utc_days": {
+                "in": [
+                  "mon",
+                  "tue",
+                  "wed",
+                  "thu",
+                  "fri"
+                ]
+              },
+              "any": [
+                {
+                  "all": [
+                    {
+                      "utc_hours": {
+                        "gte": "01:00"
+                      }
+                    },
+                    {
+                      "utc_hours": {
+                        "lt": "04:00"
+                      }
+                    }
+                  ]
+                },
+                {
+                  "all": [
+                    {
+                      "utc_hours": {
+                        "gte": "06:00"
+                      }
+                    },
+                    {
+                      "utc_hours": {
+                        "lt": "10:00"
+                      }
+                    }
+                  ]
+                }
+              ]
+            },
+            "factor": 2
+          }
+        ]
+      },
+      "api": {
+        "chat-completions": {
+          "base_url": "https://opencode.ai/inference/go/openai/v1",
+          "sdk": {
+            "aisdk": "@ai-sdk/openai-compatible",
+            "opencodeai": "@opencode/ai/providers/openai-compatible"
+          },
+          "compatibility": {
+            "reasoning_field": "reasoning_content"
+          },
+          "capabilities": {
+            "tools": {
+              "choice": [
+                "auto",
+                "none",
+                "required",
+                "tool"
+              ],
+              "updates": []
+            }
+          }
+        }
+      },
+      "recommended_api": "chat-completions",
+      "go": {
+        "monthly_usage": {
+          "go": 15,
+          "go-plus": 60,
+          "go-teams": 20
+        },
+        "training": false,
+        "zdr": true,
+        "limited_regions": false,
+        "featured": false
+      }
+    },
+    {
+      "id": "glm-5.3",
+      "object": "model",
+      "created": 1796332781,
+      "owned_by": "opencode",
+      "name": "GLM-5.3",
+      "canonical_id": "zhipuai/glm-5.3",
+      "type": "chat",
+      "description": "Flagship GLM model for long-horizon coding, agents, and complex project delivery",
+      "family": "glm",
+      "open_weights": true,
+      "release_date": "2026-08-14",
+      "last_updated": "2026-08-14",
+      "modalities": {
+        "input": [
+          "text"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "capabilities": {
+        "tools": {
+          "supported": true
+        },
+        "reasoning": {
+          "supported": true,
+          "effort": [
+            "low",
+            "high",
+            "max"
+          ]
+        },
+        "structured_output": true,
+        "temperature": true,
+        "top_p": true,
+        "top_k": true,
+        "system_updates": true,
+        "effort_updates": false
+      },
+      "limit": {
+        "context": 1000000,
+        "output": 131072
+      },
+      "cost": {
+        "text": {
+          "input": {
+            "price": 1.4,
+            "cache": {
+              "read": 0.26
+            }
+          },
+          "output": {
+            "price": 4.4
+          }
+        }
+      },
+      "api": {
+        "chat-completions": {
+          "base_url": "https://opencode.ai/inference/go/openai/v1",
+          "sdk": {
+            "aisdk": "@ai-sdk/openai-compatible",
+            "opencodeai": "@opencode/ai/providers/openai-compatible"
+          },
+          "compatibility": {
+            "reasoning_field": "reasoning_content"
+          },
+          "capabilities": {
+            "tools": {
+              "choice": [
+                "auto"
+              ],
+              "updates": []
+            }
+          }
+        }
+      },
+      "recommended_api": "chat-completions",
+      "go": {
+        "monthly_usage": {
+          "go": 200,
+          "go-plus": 400,
+          "go-teams": 205
+        },
+        "training": false,
+        "zdr": true,
+        "limited_regions": false,
+        "featured": true
+      }
+    },
+    {
+      "id": "grok-4.7",
+      "object": "model",
+      "created": 1796332781,
+      "owned_by": "opencode",
+      "name": "Grok 4.7",
+      "canonical_id": "xai/grok-4.7",
+      "type": "chat",
+      "description": "xAI's frontier model for long-running agents, coding, knowledge work, and visual projects",
+      "family": "grok",
+      "open_weights": false,
+      "knowledge": "2026-05",
+      "release_date": "2026-09-21",
+      "last_updated": "2026-09-21",
+      "modalities": {
+        "input": [
+          "text",
+          "image/jpeg",
+          "image/png"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "capabilities": {
+        "tools": {
+          "supported": true
+        },
+        "reasoning": {
+          "supported": true,
+          "effort": [
+            "low",
+            "medium",
+            "high",
+            "xhigh"
+          ]
+        },
+        "structured_output": true,
+        "temperature": true,
+        "top_p": true,
+        "top_k": true,
+        "system_updates": true,
+        "effort_updates": false
+      },
+      "limit": {
+        "context": 500000,
+        "output": 500000
+      },
+      "cost": {
+        "text": {
+          "input": {
+            "price": 2,
+            "cache": {
+              "read": 0.5
+            },
+            "overrides": [
+              {
+                "when": {
+                  "context": {
+                    "gt": 200000
+                  }
+                },
+                "price": 4,
+                "cache": {
+                  "read": 1
+                }
+              }
+            ]
+          },
+          "output": {
+            "price": 6,
+            "overrides": [
+              {
+                "when": {
+                  "context": {
+                    "gt": 200000
+                  }
+                },
+                "price": 12
+              }
+            ]
+          }
+        }
+      },
+      "api": {
+        "responses": {
+          "base_url": "https://opencode.ai/inference/go/openai/v1",
+          "sdk": {
+            "aisdk": "@ai-sdk/openai",
+            "opencodeai": "@opencode/ai/providers/openai/responses"
+          },
+          "capabilities": {
+            "tools": {
+              "choice": [
+                "auto",
+                "none",
+                "required",
+                "tool"
+              ],
+              "updates": []
+            }
+          }
+        }
+      },
+      "recommended_api": "responses",
+      "go": {
+        "monthly_usage": {
+          "go": 15,
+          "go-plus": 60,
+          "go-teams": 20
+        },
+        "training": false,
+        "zdr": false,
+        "limited_regions": false,
+        "featured": false
+      }
+    },
+    {
+      "id": "gpt-6-luna",
+      "object": "model",
+      "created": 1796332781,
+      "owned_by": "opencode",
+      "name": "GPT-6 Luna",
+      "canonical_id": "openai/gpt-6-luna",
+      "type": "chat",
+      "description": "OpenAI's most efficient model for focused, high-volume tasks",
+      "family": "gpt-luna",
+      "open_weights": false,
+      "knowledge": "2026-05-18",
+      "release_date": "2026-09-22",
+      "last_updated": "2026-09-22",
+      "modalities": {
+        "input": [
+          "text",
+          "image/jpeg",
+          "image/png",
+          "image/gif",
+          "image/webp",
+          "application/pdf"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "capabilities": {
+        "tools": {
+          "supported": true
+        },
+        "reasoning": {
+          "supported": true,
+          "effort": [
+            "none",
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ]
+        },
+        "structured_output": true,
+        "temperature": true,
+        "top_p": true,
+        "top_k": false,
+        "system_updates": true,
+        "effort_updates": true
+      },
+      "limit": {
+        "context": 1050000,
+        "input": 922000,
+        "output": 128000
+      },
+      "cost": {
+        "text": {
+          "input": {
+            "price": 0.1,
+            "cache": {
+              "read": 0.01,
+              "write": {
+                "30m": 0.125,
+                "12h": 0.25
+              }
+            },
+            "overrides": [
+              {
+                "when": {
+                  "context": {
+                    "gt": 272000
+                  }
+                },
+                "price": 0.2,
+                "cache": {
+                  "read": 0.02,
+                  "write": {
+                    "30m": 0.25,
+                    "12h": 0.5
+                  }
+                }
+              }
+            ]
+          },
+          "output": {
+            "price": 0.5,
+            "overrides": [
+              {
+                "when": {
+                  "context": {
+                    "gt": 272000
+                  }
+                },
+                "price": 0.75
+              }
+            ]
+          }
+        }
+      },
+      "api": {
+        "responses": {
+          "base_url": "https://opencode.ai/inference/go/openai/v1",
+          "sdk": {
+            "aisdk": "@ai-sdk/openai",
+            "opencodeai": "@opencode/ai/providers/openai/responses"
+          },
+          "capabilities": {
+            "tools": {
+              "strict": true,
+              "choice": [
+                "auto",
+                "none",
+                "required",
+                "tool"
+              ],
+              "search": true,
+              "freeform": [
+                "text",
+                "lark",
+                "regex"
+              ],
+              "updates": [
+                "add",
+                "remove",
+                "replace"
+              ]
+            }
+          }
+        }
+      },
+      "recommended_api": "responses",
+      "go": {
+        "monthly_usage": {
+          "go": 15,
+          "go-plus": 60,
+          "go-teams": 20
+        },
+        "training": false,
+        "zdr": false,
+        "limited_regions": false,
+        "featured": true
+      }
+    },
+    {
+      "id": "claude-haiku-5-5",
+      "object": "model",
+      "created": 1796332781,
+      "owned_by": "opencode",
+      "name": "Claude Haiku 5.5",
+      "canonical_id": "anthropic/claude-haiku-5-5",
+      "type": "chat",
+      "description": "Fast Claude model for responsive assistance, classification, and lightweight agents",
+      "family": "claude-haiku",
+      "open_weights": false,
+      "knowledge": "2026-06",
+      "release_date": "2026-10-07",
+      "last_updated": "2026-10-07",
+      "modalities": {
+        "input": [
+          "text",
+          "image/jpeg",
+          "image/png",
+          "image/gif",
+          "image/webp",
+          "application/pdf"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "capabilities": {
+        "tools": {
+          "supported": true
+        },
+        "reasoning": {
+          "supported": true,
+          "toggle": true,
+          "effort": [
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ]
+        },
+        "structured_output": true,
+        "temperature": false,
+        "top_p": false,
+        "top_k": false,
+        "system_updates": true,
+        "effort_updates": true
+      },
+      "limit": {
+        "context": 1000000,
+        "output": 128000
+      },
+      "cost": {
+        "text": {
+          "input": {
+            "price": 0.1,
+            "cache": {
+              "read": 0.01,
+              "write": 0.125
+            },
+            "overrides": [
+              {
+                "when": {
+                  "context": {
+                    "gt": 100000
+                  }
+                },
+                "price": 0.5,
+                "cache": {
+                  "read": 0.05,
+                  "write": 0.625
+                }
+              }
+            ]
+          },
+          "output": {
+            "price": 0.5,
+            "overrides": [
+              {
+                "when": {
+                  "context": {
+                    "gt": 100000
+                  }
+                },
+                "price": 2.5
+              }
+            ]
+          }
+        }
+      },
+      "api": {
+        "messages": {
+          "base_url": "https://opencode.ai/inference/go/anthropic/v1",
+          "sdk": {
+            "aisdk": "@ai-sdk/anthropic",
+            "opencodeai": "@opencode/ai/providers/anthropic"
+          },
+          "capabilities": {
+            "tools": {
+              "strict": true,
+              "choice": [
+                "auto",
+                "none",
+                "required",
+                "tool"
+              ],
+              "search": true,
+              "updates": [
+                "add",
+                "remove",
+                "replace"
+              ]
+            }
+          }
+        }
+      },
+      "recommended_api": "messages",
+      "go": {
+        "monthly_usage": {
+          "go": 15,
+          "go-plus": 60,
+          "go-teams": 20
+        },
+        "training": false,
+        "zdr": false,
+        "limited_regions": false,
+        "featured": true
+      }
+    },
+    {
+      "id": "kimi-k3",
+      "object": "model",
+      "created": 1796332781,
+      "owned_by": "opencode",
+      "name": "Kimi K3",
+      "canonical_id": "moonshotai/kimi-k3",
+      "type": "chat",
+      "description": "Multimodal Kimi model with 1M context and always-on thinking for long-horizon agent work",
+      "family": "kimi",
+      "open_weights": true,
+      "release_date": "2026-07-16",
+      "last_updated": "2026-07-16",
+      "modalities": {
+        "input": [
+          "text",
+          "image/jpeg",
+          "image/png",
+          "image/gif",
+          "image/webp",
+          "image/bmp",
+          "image/heic",
+          "image/heif",
+          "video/mp4",
+          "video/mpeg",
+          "video/mov",
+          "video/avi",
+          "video/x-flv",
+          "video/mpg",
+          "video/webm",
+          "video/wmv",
+          "video/3gpp"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "capabilities": {
+        "tools": {
+          "supported": true
+        },
+        "reasoning": {
+          "supported": true,
+          "effort": [
+            "max"
+          ]
+        },
+        "structured_output": true,
+        "temperature": false,
+        "top_p": false,
+        "top_k": false,
+        "system_updates": true,
+        "effort_updates": false
+      },
+      "limit": {
+        "context": 1048576,
+        "output": 1048576
+      },
+      "cost": {
+        "text": {
+          "input": {
+            "price": 3,
+            "cache": {
+              "read": 0.3,
+              "write": 3
+            }
+          },
+          "output": {
+            "price": 15
+          }
+        }
+      },
+      "api": {
+        "chat-completions": {
+          "base_url": "https://opencode.ai/inference/go/openai/v1",
+          "sdk": {
+            "aisdk": "@ai-sdk/openai-compatible",
+            "opencodeai": "@opencode/ai/providers/openai-compatible"
+          },
+          "compatibility": {
+            "reasoning_field": "reasoning_content"
+          },
+          "capabilities": {
+            "tools": {
+              "strict": true,
+              "choice": [
+                "auto",
+                "none",
+                "required"
+              ],
+              "updates": [
+                "add"
+              ]
+            }
+          }
+        }
+      },
+      "recommended_api": "chat-completions",
+      "go": {
+        "monthly_usage": {
+          "go": 15,
+          "go-plus": 60,
+          "go-teams": 20
+        },
+        "training": false,
+        "zdr": true,
+        "limited_regions": false,
+        "featured": false
+      }
+    },
+    {
+      "id": "iceman-contributor-free",
+      "object": "model",
+      "created": 1796332781,
+      "owned_by": "opencode",
+      "name": "Iceman Contributor Free",
+      "type": "chat",
+      "description": "Stealth model, free for a limited time",
+      "open_weights": false,
+      "release_date": "2026-10-24",
+      "last_updated": "2026-10-24",
+      "modalities": {
+        "input": [
+          "text"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "capabilities": {
+        "tools": {
+          "supported": true
+        },
+        "reasoning": {
+          "supported": true
+        },
+        "system_updates": false,
+        "effort_updates": false
+      },
+      "limit": {
+        "context": 262144,
+        "output": 131072
+      },
+      "cost": {
+        "text": {
+          "input": {
+            "price": 0,
+            "cache": {
+              "read": 0
+            }
+          },
+          "output": {
+            "price": 0
+          }
+        }
+      },
+      "api": {
+        "chat-completions": {
+          "base_url": "https://opencode.ai/inference/go/openai/v1",
+          "sdk": {
+            "aisdk": "@ai-sdk/openai-compatible",
+            "opencodeai": "@opencode/ai/providers/openai-compatible"
+          },
+          "capabilities": {
+            "tools": {
+              "updates": []
+            }
+          }
+        }
+      },
+      "recommended_api": "chat-completions",
+      "go": {
+        "monthly_usage": null,
+        "training": true,
+        "zdr": false,
+        "limited_regions": false,
+        "featured": false
+      }
+    },
+    {
+      "id": "qwen4-max",
+      "object": "model",
+      "created": 1796332781,
+      "owned_by": "opencode",
+      "name": "Qwen4 Max",
+      "canonical_id": "alibaba/qwen4-max",
+      "type": "chat",
+      "description": "Flagship multimodal model for coding, office productivity, frontend design, and complex agentic tasks",
+      "family": "qwen-max",
+      "open_weights": false,
+      "release_date": "2026-11-16",
+      "last_updated": "2026-11-16",
+      "modalities": {
+        "input": [
+          "text",
+          "image/bmp",
+          "image/jpeg",
+          "image/png",
+          "image/tiff",
+          "image/webp",
+          "image/heic",
+          "video/mp4",
+          "video/x-msvideo",
+          "video/x-matroska",
+          "video/quicktime",
+          "video/x-flv",
+          "video/x-ms-wmv"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "capabilities": {
+        "tools": {
+          "supported": true
+        },
+        "reasoning": {
+          "supported": true,
+          "toggle": true,
+          "effort": [
+            "low",
+            "high",
+            "xhigh"
+          ],
+          "budget": {
+            "max": 262144
+          }
+        },
+        "cache": {
+          "implicit": true,
+          "explicit": {
+            "ttl": [
+              "5m",
+              "1h"
+            ]
+          }
+        },
+        "structured_output": true,
+        "temperature": true,
+        "top_p": true,
+        "top_k": true,
+        "system_updates": true,
+        "effort_updates": false
+      },
+      "limit": {
+        "context": 1000000,
+        "output": 262144
+      },
+      "cost": {
+        "text": {
+          "input": {
+            "price": 1.5,
+            "cache": {
+              "read": 0.075,
+              "write": {
+                "5m": 1.875,
+                "1h": 3
+              }
+            }
+          },
+          "output": {
+            "price": 4.5
+          }
+        }
+      },
+      "api": {
+        "messages": {
+          "base_url": "https://opencode.ai/inference/go/anthropic/v1",
+          "sdk": {
+            "aisdk": "@ai-sdk/anthropic",
+            "opencodeai": "@opencode/ai/providers/anthropic"
+          },
+          "capabilities": {
+            "tools": {
+              "choice": [
+                "auto",
+                "none",
+                "tool"
+              ],
+              "updates": []
+            }
+          }
+        }
+      },
+      "recommended_api": "messages",
+      "go": {
+        "monthly_usage": {
+          "go": 15,
+          "go-plus": 60,
+          "go-teams": 20
+        },
+        "training": false,
+        "zdr": true,
+        "limited_regions": false,
+        "featured": false
+      }
+    },
+    {
+      "id": "jev-1.14",
+      "object": "model",
+      "created": 1796332781,
+      "owned_by": "opencode",
+      "name": "Jev 1.14",
+      "type": "decision",
+      "canonical_id": "typesafe/jev-1.14.0",
+      "description": "System One model for fast, typed probabilistic decisions over text or structured state",
+      "family": "jev",
+      "open_weights": false,
+      "release_date": "2026-10-14",
+      "last_updated": "2026-10-14",
+      "modalities": {
+        "input": [
+          "text",
+          "image/png",
+          "image/jpeg"
+        ],
+        "output": [
+          "decision"
+        ]
+      },
+      "capabilities": {
+        "tools": {
+          "supported": false
+        },
+        "reasoning": {
+          "supported": false
+        },
+        "structured_output": true,
+        "temperature": false,
+        "top_p": false,
+        "top_k": false,
+        "system_updates": false,
+        "effort_updates": false
+      },
+      "limit": {
+        "context": 64000
+      },
+      "cost": {
+        "text": {
+          "input": {
+            "price": 0.042
+          },
+          "output": {
+            "price": 0
+          }
+        }
+      },
+      "api": {
+        "systemone": {
+          "base_url": "https://opencode.ai/inference/go/systemone/v1",
+          "sdk": {
+            "aisdk": "@ai-sdk/typesafe-ai",
+            "opencodeai": "@opencode/ai/providers/opencode/decisions"
+          }
+        }
+      },
+      "recommended_api": "systemone",
+      "go": {
+        "monthly_usage": {
+          "go": 10,
+          "go-plus": 40,
+          "go-teams": 15
+        },
+        "training": false,
+        "zdr": true,
+        "limited_regions": true,
+        "featured": false
+      }
+    },
+    {
+      "id": "gemini-decision-1",
+      "object": "model",
+      "created": 1796332781,
+      "owned_by": "opencode",
+      "name": "Gemini Decision 1",
+      "type": "decision",
+      "canonical_id": "google/gemini-decision-1",
+      "description": "Google's decision model that returns calibrated probabilities for typed yes/no, choice and score questions about text, images, audio, video and PDFs",
+      "family": "gemini-decision",
+      "open_weights": false,
+      "release_date": "2026-11-11",
+      "last_updated": "2026-11-11",
+      "modalities": {
+        "input": [
+          "text",
+          "image/png",
+          "image/jpeg",
+          "image/webp",
+          "image/heic",
+          "image/heif",
+          "image/gif",
+          "image/bmp",
+          "image/tiff",
+          "audio/wav",
+          "audio/mp3",
+          "audio/mpeg",
+          "audio/aiff",
+          "audio/aac",
+          "audio/ogg",
+          "audio/flac",
+          "audio/m4a",
+          "audio/opus",
+          "audio/webm",
+          "audio/l16",
+          "audio/alaw",
+          "audio/mulaw",
+          "video/mp4",
+          "video/mpeg",
+          "video/mov",
+          "video/avi",
+          "video/webm",
+          "video/wmv",
+          "video/x-flv",
+          "video/3gpp",
+          "application/pdf"
+        ],
+        "output": [
+          "decision"
+        ]
+      },
+      "capabilities": {
+        "tools": {
+          "supported": false
+        },
+        "reasoning": {
+          "supported": false
+        },
+        "cache": false,
+        "temperature": false,
+        "top_p": false,
+        "top_k": false,
+        "system_updates": false,
+        "effort_updates": false
+      },
+      "limit": {
+        "context": 262144
+      },
+      "cost": {
+        "text": {
+          "input": {
+            "price": 0.1
+          },
+          "output": {
+            "price": 0
+          }
+        }
+      },
+      "api": {
+        "systemone": {
+          "base_url": "https://opencode.ai/inference/go/systemone/v1",
+          "sdk": {
+            "aisdk": "@ai-sdk/typesafe-ai",
+            "opencodeai": "@opencode/ai/providers/opencode/decisions"
+          },
+          "compatibility": {
+            "media_input": "state"
+          }
+        }
+      },
+      "recommended_api": "systemone",
+      "go": {
+        "monthly_usage": {
+          "go": 10,
+          "go-plus": 40,
+          "go-teams": 15
+        },
+        "training": false,
+        "zdr": false,
+        "limited_regions": false,
+        "featured": false
+      }
+    },
+    {
+      "id": "text-embedding-3-small",
+      "object": "model",
+      "created": 1796332781,
+      "owned_by": "opencode",
+      "name": "text-embedding-3-small",
+      "type": "embedding",
+      "canonical_id": "openai/text-embedding-3-small",
+      "description": "Small, efficient OpenAI text embedding model",
+      "family": "text-embedding",
+      "open_weights": false,
+      "release_date": "2024-01-25",
+      "last_updated": "2024-01-25",
+      "modalities": {
+        "input": [
+          "text"
+        ],
+        "output": [
+          "embedding"
+        ]
+      },
+      "capabilities": {
+        "tools": {
+          "supported": false
+        },
+        "reasoning": {
+          "supported": false
+        },
+        "temperature": false,
+        "top_p": false,
+        "top_k": false,
+        "system_updates": false,
+        "effort_updates": false
+      },
+      "limit": {
+        "context": 8192,
+        "output": 0
+      },
+      "cost": {
+        "text": {
+          "input": {
+            "price": 0.02
+          },
+          "output": {
+            "price": 0
+          }
+        }
+      },
+      "api": {
+        "embeddings": {
+          "base_url": "https://opencode.ai/inference/go/openai/v1",
+          "sdk": {
+            "aisdk": "@ai-sdk/openai",
+            "opencodeai": "@opencode/ai/providers/openai/embeddings"
+          }
+        }
+      },
+      "recommended_api": "embeddings",
+      "go": {
+        "monthly_usage": {
+          "go": 10,
+          "go-plus": 40,
+          "go-teams": 15
+        },
+        "training": false,
+        "zdr": false,
+        "limited_regions": false,
+        "featured": false
+      }
+    }
+  ]
+}

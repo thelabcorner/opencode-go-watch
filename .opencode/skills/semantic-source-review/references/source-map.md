@@ -8,11 +8,12 @@ Current configuration:
 
 | Config variable | Current URL | Role in this watcher |
 |---|---|---|
-| `OPENCODE_GO_URL` | `https://opencode.ai/go` | Go landing-page usage table: curated visible rows, effective 5-hour request presentation, monthly-usage display, promotion markers, finite/`∞` state, limited-time/region annotations. |
-| `OPENCODE_DOCS_URL` | `https://opencode.ai/docs/go/` | Go documentation: model lists, request estimates, per-model monthly limits, request profiles, pricing variants, notes, endpoints/model IDs. |
-| `OPENCODE_GO_MODELS_URL` | `https://opencode.ai/zen/go/v1/models` | Go API availability truth: the full model-ID catalog advertised by the Go docs plus stable public model metadata. Volatile per-request `created` timestamps are not semantic state. |
+| `OPENCODE_GO_URL` | `https://opencode.ai/console/go` | Go Console landing-page usage table: curated visible rows, per-plan 5-hour request estimates, per-plan monthly allowance, promotion markers, finite/`∞` state, limited-time/region annotations. The legacy `https://opencode.ai/go` path currently serves the same console document. |
+| `OPENCODE_DOCS_URL` | `https://opencode.ai/docs/console/go/` | Go Console documentation: plan cards, 5-hour/weekly/monthly allowance policy, privacy retention table, decision/embedding list prices, notes, endpoints/model IDs. |
+| `OPENCODE_GO_MODELS_URL` | `https://opencode.ai/inference/go/v1/models` | Go API-first economics truth: canonical IDs, model type, context/output limits, per-plan `go.monthly_usage`, training/ZDR/limited-region flags, list prices with cache/context overrides and UTC/service-tier multipliers. The legacy `https://opencode.ai/zen/go/v1/models` path currently serves the same payload. |
+| `OPENCODE_ZEN_URL` | `https://opencode.ai/console/zen` | Zen Console pricing landing table: curated displayed prices, struck list prices, explicit sale tags, cache-read/write columns. This is the promotion surface; it is not an availability authority. |
 | `OPENCODE_ZEN_DOCS_URL` | `https://opencode.ai/docs/zen/` | Zen documentation: endpoint/model-ID table, pricing variants, free-model notes, offers/policy text, deprecations. |
-| `OPENCODE_ZEN_MODELS_URL` | `https://opencode.ai/zen/v1/models` | Zen availability truth: model IDs currently exposed by the Zen models API plus public metadata such as `owned_by`. |
+| `OPENCODE_ZEN_MODELS_URL` | `https://opencode.ai/inference/v1/models` | Zen availability and structured-economics truth: model IDs currently exposed by the Zen models API plus public metadata such as `owned_by`, type, limits, and raw cost nodes. The legacy `https://opencode.ai/zen/v1/models` path currently serves the same payload. |
 
 If these values change in `wrangler.toml`, update this reference in the same PR. A repository regression test intentionally checks that every configured OpenCode scrape URL is represented here.
 
@@ -40,6 +41,8 @@ Current upstream implementation paths:
 - `anomalyco/opencode:packages/console/app/src/component/go-models.ts`
 
 As of 2026-10-08, the deployed landing-page comparison uses `data-component="go-plan-chart"` with two explicit plan tiers (`data-tier="go"`, `data-tier="plus"`). Each model is a table row with `<th scope="row"><bdi>Model</bdi>` and two `data-slot="number"` cells: Go/Go Plus requests per five hours, then Go/Go Plus monthly dollar allowance. Values within each cell follow the legend's Go-first, Plus-second order. A label-level **Limited Regions** link carries the regional policy URL. The first 13 curated rows are rendered into SSR; the "View all" control indicates more models, so this is not an exhaustive availability list. Historical `go-usage`, `limit-graph` and `data-item` markup remain supported for baseline compatibility.
+
+As of 2026-12-03, the deployed Console document instead renders a single `data-layer="model-table"` with one `<tr data-model="..." data-layer="model-row">` per model. The label uses `data-layer="model-name" title="..."` plus optional `data-layer="new"` and `data-layer="model-note"` (limited time/regions). Two allowance cells carry `data-allowance-type="requests"` and `data-allowance-type="usage"`; inside each, `data-layer="allowance" data-plan="go"|"go-plus"` wraps a `data-layer="current-value"` scalar. Plan keys are semantic, not positional. `∞` must be parsed from the scalar text; blank/dash remains unknown. The legacy Console markup remains supported for baseline compatibility.
 
 The September 2026 observation that all rows were finite is obsolete. In the October 8 deployed chart and docs, LongCat 2.5 Preview Free and Step 5 Preview Free have explicit `∞` / `Unlimited` allowance evidence, while other entries have finite numeric limits. Preserve explicit finite/unlimited/unknown distinctions independently for **each plan**. Blank/dash does not establish infinity; contradictory request and allowance signals fail closed.
 
@@ -71,7 +74,7 @@ Current upstream source path:
 
 ### Go models API
 
-`https://opencode.ai/zen/go/v1/models`
+`https://opencode.ai/inference/go/v1/models` (legacy alias: `https://opencode.ai/zen/go/v1/models`)
 
 Use as the primary public availability surface for Go model IDs. The Go docs explicitly advertise this endpoint as the full list of available models and metadata, and the upstream route currently builds it from `ZenData.list("lite").models`.
 
@@ -86,11 +89,13 @@ Current upstream implementation paths:
 
 ### Zen models API
 
-`https://opencode.ai/zen/v1/models`
+`https://opencode.ai/inference/v1/models` (legacy alias: `https://opencode.ai/zen/v1/models`)
 
 Use as the primary public availability surface for Zen. The current watcher deliberately treats API IDs as authoritative availability and the docs as enrichment.
 
 The API can lead the docs. An API-only model is therefore not automatically parser noise; it may be a rollout/docs-lag state that deserves explicit consistency semantics.
+
+December 3, 2026 live review: the structured API exposes chat, decision, image, realtime, embedding, video, and transcription model types. Preserve `type` as a semantic dimension: a chat model becoming an embedding/decision model is not a pricing-only change. Cache-write can be a TTL map (`30m`, `12h`); evaluate it conservatively (highest published TTL rate) and never invent a write rate for a model that does not publish one. Cost multipliers may carry compound UTC weekday/hour, service-tier, and date predicates; represent them as cost semantics rather than folding them into a base price or calling them a Go allowance promotion.
 
 October 8, 2026 live review: 87 API models, 88 documented endpoints, and 103 pricing rows were observed. Two API model IDs were not in the docs endpoint table, and three documented IDs were missing from the API. These are *time-specific observations*, not an assertion that the model catalogs must match.
 
@@ -114,6 +119,12 @@ Use for:
 Current upstream source path:
 
 `anomalyco/opencode:packages/web/src/content/docs/zen.mdx`
+
+### Zen Console pricing landing
+
+`https://opencode.ai/console/zen`
+
+Use for curated displayed pricing and explicit sale evidence. Rows are `<tr data-model="...">` with `data-layer="model-name"`, optional `data-layer="sale-tag"`, and `data-price-type="input|output|cache-read|cache-write"` cells. A struck `<s>` value is the list/reference price; the remaining text is the current displayed price. A dash or "Not listed" is absence of a price, never infinity or free service. The API remains authoritative for structured cost; the landing surface establishes the public promotion presentation and can disagree during rollout.
 
 ### `https://opencode.ai/zen/`
 
