@@ -45,6 +45,22 @@ function fieldLabel(field) {
     plusRequests5h: "Go Plus 5h requests",
     plusMonthlyAllowanceUsd: "Go Plus monthly usage",
     plusLimitState: "Go Plus allowance state",
+    fiveHourPercent: "5h policy percent",
+    weeklyPercent: "weekly policy percent",
+    monthlyPercent: "monthly policy percent",
+    rollingWindowHours: "rolling window hours",
+    weeklyReset: "weekly reset",
+    monthlyReset: "monthly reset",
+    priceUsd: "plan price",
+    memberPriceUsd: "member price",
+    minimumMembers: "minimum members",
+    included: "included usage",
+    training: "training",
+    zdr: "ZDR",
+    limitedRegions: "limited regions",
+    retention: "data retention",
+    canonicalId: "canonical ID",
+    type: "model type",
     bonus: "promotion",
     chartId: "chart ID",
     fiveHourUsd: "5h allowance",
@@ -72,6 +88,11 @@ function describeChange(change) {
     case "request_profile_added": return `Request profile added: ${change.key}`;
     case "request_profile_removed": return `Request profile removed: ${change.key}`;
     case "request_promotion_changed": return `${key}${fieldLabel(change.field)} ${fmt(change.before)} → ${fmt(change.after)}`;
+    case "plan_policy_changed": return `Allowance policy ${fieldLabel(change.field)}: ${fmt(change.before)} → ${fmt(change.after)}`;
+    case "plan_changed": return `${key}${fieldLabel(change.field)} ${fmt(change.before)} → ${fmt(change.after)}`;
+    case "privacy_changed": return `${change.key} ${fieldLabel(change.field)}: ${fmt(change.before)} → ${fmt(change.after)}`;
+    case "model_type_changed": return `${change.key} model type: ${fmt(change.before)} → ${fmt(change.after)}`;
+    case "model_metadata_changed": return `${change.key} model metadata changed`;
     case "promo_banner_changed": return `Promotion banner: ${fmt(change.before)} → ${fmt(change.after)}`;
     case "consistency_mismatch": return `Chart/docs mismatch: ${change.key}`;
     case "consistency_resolved": return `Chart/docs mismatch resolved: ${change.key}`;
@@ -91,6 +112,8 @@ function headlineForChanges(changes) {
   }
   if (changes.some((change) => change.type === "model_added")) return { title: "🆕 OPENCODE GO · NEW MODEL", kind: "model", severity: "info" };
   if (changes.some((change) => change.type === "model_removed")) return { title: "🗑 OPENCODE GO · MODEL REMOVED", kind: "model", severity: "warning" };
+  if (types.has("privacy_changed")) return { title: "🔐 OPENCODE GO · MODEL PRIVACY CHANGED", kind: "privacy", severity: "warning" };
+  if (types.has("plan_changed") || types.has("plan_policy_changed")) return { title: "🧾 OPENCODE GO · PLAN POLICY CHANGED", kind: "plan", severity: "info" };
   if ([...types].some((type) => type.includes("pricing"))) return { title: "💰 OPENCODE GO · PRICING UPDATE", kind: "pricing", severity: "info" };
   if ([...types].some((type) => type.includes("promo") || type === "chart_changed")) return { title: "🎁 OPENCODE GO · USAGE UPDATE", kind: "usage", severity: "info" };
   return { title: "🚨 OPENCODE GO WATCH", kind: "change", severity: "info" };

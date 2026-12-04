@@ -1,18 +1,28 @@
 import { canonicalMonitoredHtml, extractHtmlTables, normalizeSpace, textContent } from "./html.js";
 import { sha256Text } from "./fingerprint.js";
+import { isFree, hasUsablePricing } from "./console-economics.js";
+import { validationStampDue } from "./resource-budget.js";
+import {
+  buildConsoleCatalog,
+  catalogById,
+  parseConsoleZenLanding,
+  prepareConsoleZenLanding,
+  translateCostRows,
+} from "./console-sources.js";
 
 const SNAPSHOT_KEY = "zen:snapshot:v1";
 const HOT_KEY = "zen:hot:v1";
 const META_KEY = "zen:meta:v1";
 const ERROR_KEY = "zen:error:v1";
-const SCHEMA = 1;
+const SCHEMA = 2;
 // Hot-cache schema is independent of the long-lived snapshot schema.
-const HOT_SCHEMA = 2;
+const HOT_SCHEMA = 3;
 const ERROR_REMINDER_MS = 6 * 60 * 60 * 1000;
 const HEARTBEAT_MS = 60 * 60 * 1000;
 const MIN_API_MODELS = 20;
 const MIN_ENDPOINT_MODELS = 20;
 const MIN_PRICING_ROWS = 20;
+const MIN_LANDING_MODELS = 5;
 const MAX_SHRINK_FRACTION = 0.35;
 const TABLE_RE = /<table\b[^>]*>[\s\S]*?<\/table>/gi;
 
@@ -239,6 +249,11 @@ export function canonicalZenModelsApiText(text) {
   return JSON.stringify(stableJson({ ...parsed, data }));
 }
 
+const ZEN_SEMANTIC_KEYS = new Set([
+  "id", "object", "created", "owned_by", "name", "canonical_id", "type", "family",
+  "open_weights", "release_date", "last_updated", "limit", "cost", "api", "recommended_api", "go",
+]);
+
 export function parseZenModelsApi(text) {
   const parsed = readZenApiJson(text);
   const models = parsed.data
@@ -250,7 +265,7 @@ export function parseZenModelsApi(text) {
     .map((item) => {
       const extra = {};
       for (const [key, value] of Object.entries(item)) {
-        if (["id", "object", "created", "owned_by"].includes(key)) continue;
+        if (ZEN_SEMANTIC_KEYS.has(key)) continue;
         extra[key] = value;
       }
       return Object.keys(extra).length ? [item.id, extra] : null;
@@ -263,7 +278,14 @@ export function parseZenModelsApi(text) {
   const monitorStructure = Object.keys(rootExtras).length
     ? JSON.stringify(stableJson({ root: rootExtras, models: extras }))
     : JSON.stringify(extras);
-  return { models, modelIds: models.map((item) => item.id), monitorStructure };
+  const enriched = parsed.data.some((item) => item && typeof item === "object" && (item.cost || item.go || item.type));
+  const catalog = enriched ? buildConsoleCatalog(parsed, { kind: "zen" }) : null;
+  return {
+    models,
+    modelIds: models.map((item) => item.id),
+    monitorStructure,
+    ...(catalog ? { catalog, catalogById: catalogById(catalog) } : {}),
+  };
 }
 
 const SPECIAL_NAMES = Object.freeze({
@@ -293,28 +315,61 @@ function freeFromDocs(docs, id, name) {
   return pricingRowsForName(docs.pricing, name).some((row) => row.free);
 }
 
-export function buildZenSnapshot(docs, api, checkedAt = new Date().toISOString()) {
+export function preserveZenApiEconomics(next, previous, now = new Date()) {
+  if (!next) return next;
+  if (Array.isArray(next.catalog) && next.catalog.length) {
+    return { ...next, catalogFetchedAt: now.toISOString(), catalogSource: "api" };
+  }
+  const previousCatalog = previous?.catalog;
+  if (!Array.isArray(previousCatalog) || !previousCatalog.length) return next;
+  const sameIds = Array.isArray(next.modelIds) && Array.isArray(previous.modelIds)
+    && next.modelIds.length === previous.modelIds.length
+    && next.modelIds.every((id, index) => id === previous.modelIds[index]);
+  if (!sameIds) {
+    throw new Error("Zen models API lost structured economics while model identity changed; preserving the last verified catalog baseline");
+  }
+  return {
+    ...next,
+    catalog: previousCatalog,
+    catalogById: previous.catalogById ?? catalogById(previousCatalog),
+    catalogFetchedAt: previous.catalogFetchedAt ?? previous.checkedAt ?? null,
+    catalogSource: "last-good",
+    catalogDegradedAt: next.catalogDegradedAt ?? now.toISOString(),
+  };
+}
+
+export function buildZenSnapshot(docs, api, landing = null, checkedAt = new Date().toISOString()) {
   /** @type {Record<string, any>} */
   const models = {};
+  const catalog = api.catalogById ?? catalogById(api.catalog ?? []);
   for (const entry of api.models) {
     const endpoint = docs.endpoints[entry.id] ?? null;
-    const name = endpoint?.name ?? humanizeId(entry.id);
-    const pricing = pricingRowsForName(docs.pricing, name);
+    const rich = catalog[entry.id] ?? null;
+    const name = endpoint?.name ?? rich?.name ?? humanizeId(entry.id);
+    const apiPricing = rich ? translateCostRows(rich, null).map(([label, row]) => ({ label, ...row })) : [];
+    const pricing = apiPricing.length ? apiPricing : pricingRowsForName(docs.pricing, name);
     models[entry.id] = {
       id: entry.id,
       name,
-      free: entry.id.endsWith("-free") || freeFromDocs(docs, entry.id, name),
+      free: (rich ? isFree(rich) : false) || entry.id.endsWith("-free") || freeFromDocs(docs, entry.id, name),
       endpoint: endpoint?.endpoint ?? null,
       sdk: endpoint?.sdk ?? null,
       documented: Boolean(endpoint),
       ownedBy: entry.ownedBy,
+      type: rich?.type ?? null,
+      canonicalId: rich?.canonicalId ?? null,
+      contextLimit: rich?.contextLimit ?? null,
+      hasUsablePricing: rich ? hasUsablePricing(rich) : null,
+      training: rich?.training ?? null,
+      zdr: rich?.zdr ?? null,
+      limitedRegions: rich?.limitedRegions ?? null,
       pricing,
     };
   }
   const apiSet = new Set(api.modelIds);
   const apiOnly = api.modelIds.filter((id) => !docs.endpoints[id]);
   const docsOnly = Object.keys(docs.endpoints).filter((id) => !apiSet.has(id)).sort();
-  return { schema: SCHEMA, checkedAt, docs, api, models, consistency: { apiOnly, docsOnly } };
+  return { schema: SCHEMA, checkedAt, docs, api, ...(landing ? { landing } : {}), models, consistency: { apiOnly, docsOnly } };
 }
 
 export function validateZenSnapshot(snapshot) {
@@ -325,6 +380,17 @@ export function validateZenSnapshot(snapshot) {
   if (endpointCount < MIN_ENDPOINT_MODELS) throw new Error(`Zen docs endpoint parser found ${endpointCount} models; refusing baseline update`);
   if (pricingCount < MIN_PRICING_ROWS) throw new Error(`Zen docs pricing parser found ${pricingCount} rows; refusing baseline update`);
   if (!Object.values(snapshot.models ?? {}).some((model) => model.free)) throw new Error("Zen parser found no free models; refusing baseline update");
+  if (snapshot?.api?.catalog) {
+    if (!Array.isArray(snapshot.api.catalog) || snapshot.api.catalog.length !== apiCount) throw new Error("Zen models API structured catalog is incomplete");
+    if (new Set(snapshot.api.catalog.map((model) => model.id)).size !== apiCount) throw new Error("Zen models API structured catalog contains duplicate model IDs");
+    if (!snapshot.api.catalogById || Object.keys(snapshot.api.catalogById).length !== apiCount) throw new Error("Zen models API catalog index is incomplete");
+  }
+  if (snapshot?.landing) {
+    const landingCount = Object.keys(snapshot.landing.models ?? {}).length;
+    if (landingCount < MIN_LANDING_MODELS) throw new Error(`Zen landing parser found ${landingCount} models; refusing baseline update`);
+    const priced = Object.values(snapshot.landing.models ?? {}).filter((model) => Object.values(model.prices ?? {}).some((price) => price.current != null));
+    if (!priced.length) throw new Error("Zen landing parser found no current prices; refusing baseline update");
+  }
   return true;
 }
 
@@ -335,6 +401,9 @@ function assertTransition(previous, next) {
     [Object.keys(previous.docs.endpoints).length, Object.keys(next.docs.endpoints).length, "Zen docs endpoints"],
     [Object.keys(previous.docs.pricing).length, Object.keys(next.docs.pricing).length, "Zen pricing rows"],
   ];
+  if (previous.landing && next.landing) {
+    checks.push([Object.keys(previous.landing.models ?? {}).length, Object.keys(next.landing.models ?? {}).length, "Zen landing models"]);
+  }
   for (const [before, after, label] of checks) {
     if (before >= 10 && after < before * (1 - MAX_SHRINK_FRACTION)) throw new Error(`${label} shrank from ${before} to ${after}; refusing suspicious transition`);
   }
@@ -386,6 +455,9 @@ export function diffZenSnapshots(previous, next) {
     const beforeObject = beforeApiModels.get(id)?.object ?? null;
     const afterObject = afterApiModels.get(id)?.object ?? null;
     if (beforeObject !== afterObject) changes.push({ type: "zen_model_object_changed", key: id, field: "object", before: beforeObject, after: afterObject });
+    for (const field of ["type", "canonicalId", "contextLimit", "training", "zdr", "limitedRegions"]) {
+      if ((before?.[field] ?? null) !== (after?.[field] ?? null)) changes.push({ type: "zen_model_metadata_changed", key: id, field, before: before?.[field] ?? null, after: after?.[field] ?? null });
+    }
   }
 
   const pricingKeys = new Set([...Object.keys(previous.docs.pricing), ...Object.keys(next.docs.pricing)]);
@@ -395,6 +467,15 @@ export function diffZenSnapshots(previous, next) {
     if (!before) { changes.push({ type: "zen_pricing_row_added", key, after }); continue; }
     if (!after) { changes.push({ type: "zen_pricing_row_removed", key, before }); continue; }
     diffObjectFields(changes, "zen_price_changed", key, before, after, ["inputPerM", "outputPerM", "cachedReadPerM", "cachedWritePerM"]);
+  }
+
+  if (Array.isArray(previous.api.catalog) && Array.isArray(next.api.catalog)) {
+    for (const id of next.api.modelIds) {
+      if (!beforeIds.has(id)) continue;
+      const beforePricing = JSON.stringify(previous.models[id]?.pricing ?? []);
+      const afterPricing = JSON.stringify(next.models[id]?.pricing ?? []);
+      if (beforePricing !== afterPricing) changes.push({ type: "zen_model_pricing_changed", key: id, before: previous.models[id]?.pricing ?? [], after: next.models[id]?.pricing ?? [] });
+    }
   }
 
   const endpointIds = new Set([...Object.keys(previous.docs.endpoints), ...Object.keys(next.docs.endpoints)]);
@@ -434,6 +515,33 @@ export function diffZenSnapshots(previous, next) {
   for (const offer of [...afterOffers].sort()) if (!beforeOffers.has(offer)) changes.push({ type: "zen_offer_added", key: offer, after: offer });
   for (const offer of [...beforeOffers].sort()) if (!afterOffers.has(offer)) changes.push({ type: "zen_offer_removed", key: offer, before: offer });
 
+  if (previous.landing && next.landing) {
+    const beforeLanding = previous.landing.models ?? {};
+    const afterLanding = next.landing.models ?? {};
+    for (const id of Object.keys(afterLanding).sort()) {
+      const beforeModel = beforeLanding[id];
+      const afterModel = afterLanding[id];
+      if (!beforeModel) { changes.push({ type: "zen_landing_model_added", key: id, after: afterModel }); continue; }
+      for (const type of ["input", "output", "cache-read", "cache-write"]) {
+        for (const field of ["current", "list"]) {
+          const beforeValue = beforeModel.prices?.[type]?.[field] ?? null;
+          const afterValue = afterModel.prices?.[type]?.[field] ?? null;
+          if (beforeValue !== afterValue) changes.push({ type: "zen_landing_price_changed", key: id, field: `${type}.${field}`, before: beforeValue, after: afterValue, percent: percent(beforeValue, afterValue) });
+        }
+      }
+      if ((beforeModel.sale ?? null) !== (afterModel.sale ?? null)) changes.push({ type: "zen_landing_sale_changed", key: id, before: beforeModel.sale ?? null, after: afterModel.sale ?? null });
+    }
+    for (const id of Object.keys(beforeLanding).sort()) if (!(id in afterLanding)) changes.push({ type: "zen_landing_model_removed", key: id, before: beforeLanding[id] });
+    const beforeLandingOffers = new Set(previous.landing.offers ?? []);
+    const afterLandingOffers = new Set(next.landing.offers ?? []);
+    for (const offer of [...afterLandingOffers].sort()) if (!beforeLandingOffers.has(offer)) changes.push({ type: "zen_landing_offer_added", key: offer, after: offer });
+    for (const offer of [...beforeLandingOffers].sort()) if (!afterLandingOffers.has(offer)) changes.push({ type: "zen_landing_offer_removed", key: offer, before: offer });
+    const landingKnown = changes.some((change) => change.type.startsWith("zen_landing_") && change.type !== "zen_unclassified_landing_change");
+    if (!landingKnown && previous.landing.monitorStructure !== next.landing.monitorStructure) {
+      changes.push({ type: "zen_unclassified_landing_change", source: "zen_landing", ...firstDifference(previous.landing.monitorStructure, next.landing.monitorStructure) });
+    }
+  }
+
   for (const field of ["apiOnly", "docsOnly"]) {
     const before = JSON.stringify(previous.consistency?.[field] ?? []);
     const after = JSON.stringify(next.consistency?.[field] ?? []);
@@ -459,17 +567,18 @@ function sourceHeaders(hot) {
   return headers;
 }
 
-async function fetchSource(url, hot, fetchImpl) {
+async function fetchSource(url, hot, fetchImpl, now = new Date()) {
+  const validatedAt = now.toISOString();
   const response = await fetchImpl(url, { headers: sourceHeaders(hot) });
-  if (response.status === 304) return { unchanged: true, hot, body: null };
+  if (response.status === 304) return { unchanged: true, hot: { ...hot, validatedAt }, body: null };
   if (!response.ok) throw new Error(`Zen source ${url} returned HTTP ${response.status}`);
   const etag = response.headers.get("etag");
   const lastModified = response.headers.get("last-modified");
   if (hot?.etag && etag && hot.etag === etag) {
     try { await response.body?.cancel(); } catch {}
-    return { unchanged: true, hot: { ...hot, etag, lastModified }, body: null };
+    return { unchanged: true, hot: { ...hot, etag, lastModified, validatedAt }, body: null };
   }
-  return { unchanged: false, hot: { etag, lastModified }, body: await response.text() };
+  return { unchanged: false, hot: { etag, lastModified, validatedAt }, body: await response.text() };
 }
 
 async function readJson(env, key) {
@@ -496,9 +605,58 @@ export async function readZenSnapshot(env) {
   return readJson(env, SNAPSHOT_KEY);
 }
 
+function latestIso(...values) {
+  let best = null;
+  let bestMs = -Infinity;
+  for (const value of values) {
+    const ms = Date.parse(value ?? "");
+    if (Number.isFinite(ms) && ms > bestMs) {
+      best = value;
+      bestMs = ms;
+    }
+  }
+  return best;
+}
+
+export function applyEffectiveZenObservation(snapshot, hot) {
+  if (!snapshot) return snapshot;
+  const state = hot?.sourceState ?? {};
+  const sourceValidatedAt = latestIso(state.docs?.validatedAt, state.api?.validatedAt, state.landing?.validatedAt);
+  const catalogValidatedAt = state.api?.fingerprint === snapshot.sourceState?.api?.fingerprint
+    && state.api?.fingerprint ? state.api.validatedAt ?? null : null;
+  const catalogSource = snapshot.api?.catalogSource ?? "unknown";
+  const lastGood = catalogSource === "last-good";
+  const storedCatalogAt = snapshot.api?.catalogFetchedAt ?? null;
+  const effectiveCatalogAt = lastGood ? storedCatalogAt : latestIso(catalogValidatedAt, storedCatalogAt);
+  const api = snapshot.api ? {
+    ...snapshot.api,
+    ...(effectiveCatalogAt ? { catalogFetchedAt: effectiveCatalogAt } : {}),
+    catalogValidatedAt: lastGood ? null : catalogValidatedAt,
+    catalogLastGoodAt: lastGood ? storedCatalogAt : null,
+  } : null;
+  return {
+    ...snapshot,
+    ...(api ? { api } : {}),
+    validation: {
+      semanticCheckedAt: snapshot.checkedAt ?? null,
+      sourceValidatedAt,
+      catalogValidatedAt: lastGood ? null : catalogValidatedAt,
+      catalogObservedAt: effectiveCatalogAt,
+      catalogSource,
+      catalogLastGoodAt: lastGood ? storedCatalogAt : null,
+      landingValidatedAt: state.landing?.validatedAt ?? null,
+    },
+  };
+}
+
+export async function readEffectiveZenSnapshot(env) {
+  const [snapshot, hot] = await Promise.all([readZenSnapshot(env), readJson(env, HOT_KEY)]);
+  return applyEffectiveZenObservation(snapshot, hot);
+}
+
 export async function getZenStatus(env) {
-  const [snapshot, meta, error] = await Promise.all([readZenSnapshot(env), readJson(env, META_KEY), readJson(env, ERROR_KEY)]);
-  return { ok: Boolean(snapshot) && !error, configured: true, snapshot, meta, error };
+  const [snapshot, meta, error, hot] = await Promise.all([readZenSnapshot(env), readJson(env, META_KEY), readJson(env, ERROR_KEY), readJson(env, HOT_KEY)]);
+  return { ok: Boolean(snapshot) && !error, configured: true, snapshot: applyEffectiveZenObservation(snapshot, hot), meta, error };
 }
 
 export async function resetZenBaseline(env) {
@@ -531,18 +689,28 @@ export async function runZenWatch(env, options = {}) {
   const { fetchImpl = fetch, now = new Date(), notifyChanges, notifyBootstrap, notifyRecovery } = options;
   if (!env.STATE) throw new Error("STATE KV binding is not configured");
   const docsUrl = env.OPENCODE_ZEN_DOCS_URL || "https://opencode.ai/docs/zen/";
-  const apiUrl = env.OPENCODE_ZEN_MODELS_URL || "https://opencode.ai/zen/v1/models";
+  const apiUrl = env.OPENCODE_ZEN_MODELS_URL || "https://opencode.ai/inference/v1/models";
+  const landingUrl = String(env.OPENCODE_ZEN_URL ?? "").trim() || null;
   const [hot, previousMeta, priorError] = await Promise.all([readJson(env, HOT_KEY), readJson(env, META_KEY), readJson(env, ERROR_KEY)]);
   const refreshParser = hot?.schema !== HOT_SCHEMA;
-  const [docsFetch, apiFetch] = await Promise.all([
-    fetchSource(docsUrl, refreshParser ? null : hot?.sourceState?.docs, fetchImpl),
-    fetchSource(apiUrl, refreshParser ? null : hot?.sourceState?.api, fetchImpl),
+  const [docsFetch, apiFetch, landingFetch] = await Promise.all([
+    fetchSource(docsUrl, refreshParser ? null : hot?.sourceState?.docs, fetchImpl, now),
+    fetchSource(apiUrl, refreshParser ? null : hot?.sourceState?.api, fetchImpl, now),
+    landingUrl ? fetchSource(landingUrl, refreshParser ? null : hot?.sourceState?.landing, fetchImpl, now) : Promise.resolve(null),
   ]);
-  if (refreshParser && (docsFetch.unchanged || apiFetch.unchanged)) {
-    throw new Error("Zen parser refresh requires full docs and API bodies; preserving existing baseline");
+  if (refreshParser && (docsFetch.unchanged || apiFetch.unchanged || (landingFetch && landingFetch.unchanged))) {
+    throw new Error("Zen parser refresh requires full docs, API, and landing bodies; preserving existing baseline");
   }
 
-  if (docsFetch.unchanged && apiFetch.unchanged) {
+  if (docsFetch.unchanged && apiFetch.unchanged && (!landingFetch || landingFetch.unchanged)) {
+    // Persist only the tiny validator/validation-time record. The semantic
+    // snapshot is not rewritten when every source is unchanged.
+    const nextHot = hotRecord({
+      docs: { ...docsFetch.hot },
+      api: { ...apiFetch.hot },
+      ...(landingFetch ? { landing: { ...landingFetch.hot } } : {}),
+    });
+    if (validationStampDue(hot, nextHot)) await env.STATE.put(HOT_KEY, JSON.stringify(nextHot));
     await maybeHeartbeat(env, now, previousMeta, { optimization: "304" });
     if (priorError) {
       if (notifyRecovery) await notifyRecovery(priorError, now);
@@ -567,13 +735,23 @@ export async function runZenWatch(env, options = {}) {
     if (!refreshParser && apiFingerprint === hot?.sourceState?.api?.fingerprint) apiChanged = false;
   }
 
+  let landingPrepared = null;
+  let landingFingerprint = hot?.sourceState?.landing?.fingerprint ?? null;
+  let landingChanged = Boolean(landingFetch && !landingFetch.unchanged);
+  if (landingChanged) {
+    landingPrepared = prepareConsoleZenLanding(landingFetch.body);
+    landingFingerprint = await sha256Text(landingPrepared.fingerprintSource);
+    if (!refreshParser && landingFingerprint === hot?.sourceState?.landing?.fingerprint) landingChanged = false;
+  }
+
   const nextHot = hotRecord({
     docs: { ...docsFetch.hot, fingerprint: docsFingerprint },
     api: { ...apiFetch.hot, fingerprint: apiFingerprint },
+    ...(landingUrl ? { landing: { ...landingFetch.hot, fingerprint: landingFingerprint } } : {}),
   });
 
-  if (!docsChanged && !apiChanged) {
-    await env.STATE.put(HOT_KEY, JSON.stringify(nextHot));
+  if (!docsChanged && !apiChanged && !landingChanged) {
+    if (validationStampDue(hot, nextHot)) await env.STATE.put(HOT_KEY, JSON.stringify(nextHot));
     await maybeHeartbeat(env, now, previousMeta, { optimization: "fingerprint" });
     if (priorError) {
       if (notifyRecovery) await notifyRecovery(priorError, now);
@@ -584,16 +762,31 @@ export async function runZenWatch(env, options = {}) {
 
   const previous = await readZenSnapshot(env);
   let docs = docsChanged ? parsePreparedZenDocs(docsPrepared) : previous?.docs;
-  let api = apiChanged ? parseZenModelsApi(apiFetch.body) : previous?.api;
-  if (!docs || !api) {
+  const previousEffective = applyEffectiveZenObservation(previous, hot);
+  let api = apiChanged ? preserveZenApiEconomics(parseZenModelsApi(apiFetch.body), previousEffective?.api, now) : previousEffective?.api;
+  let landing = landingUrl ? (landingChanged ? parseConsoleZenLanding(landingPrepared) : previous?.landing) : null;
+  if (!docs || !api || (landingUrl && !landing)) {
     if (!docsChanged && docsFetch.body == null) throw new Error("Zen docs baseline missing while source reported unchanged");
     if (!apiChanged && apiFetch.body == null) throw new Error("Zen API baseline missing while source reported unchanged");
+    if (landingUrl && !landingChanged && landingFetch.body == null) throw new Error("Zen landing baseline missing while source reported unchanged");
     if (!docs) docs = parsePreparedZenDocs(docsPrepared ?? prepareZenDocsPage(docsFetch.body));
-    if (!api) api = parseZenModelsApi(apiFetch.body);
+    if (!api) api = preserveZenApiEconomics(parseZenModelsApi(apiFetch.body), previousEffective?.api, now);
+    if (landingUrl && !landing) landing = parseConsoleZenLanding(landingPrepared ?? prepareConsoleZenLanding(landingFetch.body));
   }
 
-  const next = buildZenSnapshot(docs, api, now.toISOString());
+  const next = { ...buildZenSnapshot(docs, api, landing, now.toISOString()), sourceState: nextHot.sourceState };
   validateZenSnapshot(next);
+
+  if (previous && previous.schema !== SCHEMA) {
+    await Promise.all([
+      env.STATE.put(SNAPSHOT_KEY, JSON.stringify(next)),
+      env.STATE.put(HOT_KEY, JSON.stringify(nextHot)),
+      writeMeta(env, { lastSuccessAt: now.toISOString(), lastChangeCount: 0, schemaMigratedAt: now.toISOString(), schemaMigratedFrom: previous.schema ?? null, schemaMigratedTo: SCHEMA }),
+      env.STATE.delete(ERROR_KEY),
+    ]);
+    return { status: "migrated", changes: [], snapshot: next, optimization: "schema", recoveredFrom: priorError ?? null };
+  }
+
   assertTransition(previous, next);
 
   if (!previous) {
@@ -622,7 +815,9 @@ export async function runZenWatch(env, options = {}) {
 
   // Corrected parser-derived fields need one silent KV snapshot migration,
   // even when no upstream source semantics actually changed.
-  if (refreshParser) await env.STATE.put(SNAPSHOT_KEY, JSON.stringify(next));
+  if (refreshParser || next.api?.catalogSource !== previous.api?.catalogSource || !previous.sourceState) {
+    await env.STATE.put(SNAPSHOT_KEY, JSON.stringify(next));
+  }
   await env.STATE.put(HOT_KEY, JSON.stringify(nextHot));
   await maybeHeartbeat(env, now, previousMeta, { optimization: docsChanged && apiChanged ? "both-no-semantic" : docsChanged ? "docs-no-semantic" : "api-no-semantic" });
   if (priorError) {

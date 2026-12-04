@@ -5,6 +5,7 @@ import {
   diffGoModelsApi,
   isGoApiChange,
   prepareGoModelsApi,
+  preserveGoApiEconomics,
 } from "./go-api.js";
 import {
   parsePreparedDocsPage,
@@ -13,6 +14,8 @@ import {
   prepareDocsPage,
   prepareGoPage,
 } from "./parsers.js";
+import { enrichGoSnapshot } from "./console-sources.js";
+import { validationStampDue } from "./resource-budget.js";
 import {
   buildBootMessage,
   buildChangeMessages,
@@ -26,7 +29,7 @@ const SNAPSHOT_KEY = "snapshot:v1";
 const HOT_KEY = "hot:v1";
 const META_KEY = "meta:v1";
 const ERROR_KEY = "error:v1";
-const SNAPSHOT_SCHEMA = 8;
+const SNAPSHOT_SCHEMA = 9;
 const ERROR_REPEAT_MS = 6 * 60 * 60 * 1000;
 const HEARTBEAT_MS = 60 * 60 * 1000;
 const MAX_PAGE_BYTES = 5_000_000;
@@ -43,19 +46,25 @@ export function validateSnapshot(snapshot) {
   const pricingCount = countKeys(snapshot.docs?.pricing);
   const profileCount = countKeys(snapshot.docs?.profiles);
 
+  const consoleDocs = snapshot.docs?.mode === "console";
   if (chartCount < 5) errors.push(`chart parser found ${chartCount} models; refusing baseline update`);
-  if (requestCount < 10) errors.push(`docs request table found ${requestCount} models; refusing baseline update`);
-  if (pricingCount < 10) errors.push(`docs pricing table found ${pricingCount} rows; refusing baseline update`);
-  if (profileCount < 8) errors.push(`docs request profiles found ${profileCount} models; refusing baseline update`);
-  if (snapshot.docs?.requestsPlus) {
-    const plusCount = countKeys(snapshot.docs.requestsPlus);
-    if (plusCount < 10) errors.push(`Go Plus docs request table found ${plusCount} models; refusing baseline update`);
+  if (!consoleDocs) {
+    if (requestCount < 10) errors.push(`docs request table found ${requestCount} models; refusing baseline update`);
+    if (pricingCount < 10) errors.push(`docs pricing table found ${pricingCount} rows; refusing baseline update`);
+    if (profileCount < 8) errors.push(`docs request profiles found ${profileCount} models; refusing baseline update`);
+    if (snapshot.docs?.requestsPlus) {
+      const plusCount = countKeys(snapshot.docs.requestsPlus);
+      if (plusCount < 10) errors.push(`Go Plus docs request table found ${plusCount} models; refusing baseline update`);
+    }
+    if (snapshot.docs?.pricingPlus) {
+      const plusCount = countKeys(snapshot.docs.pricingPlus);
+      if (plusCount < 10) errors.push(`Go Plus docs pricing table found ${plusCount} rows; refusing baseline update`);
+    }
+    if (Boolean(snapshot.docs?.requestsPlus) !== Boolean(snapshot.docs?.pricingPlus)) errors.push("Go Plus docs request and pricing tables are incomplete");
+  } else {
+    if (!snapshot.docs?.plans || !Object.keys(snapshot.docs.plans).length) errors.push("Console docs plan table is empty");
+    if (!snapshot.docs?.planPolicy || countKeys(snapshot.docs.planPolicy) < 3) errors.push("Console docs usage-window policy is incomplete");
   }
-  if (snapshot.docs?.pricingPlus) {
-    const plusCount = countKeys(snapshot.docs.pricingPlus);
-    if (plusCount < 10) errors.push(`Go Plus docs pricing table found ${plusCount} rows; refusing baseline update`);
-  }
-  if (Boolean(snapshot.docs?.requestsPlus) !== Boolean(snapshot.docs?.pricingPlus)) errors.push("Go Plus docs request and pricing tables are incomplete");
   if (countKeys(snapshot.docs?.limits) !== 3) errors.push("docs usage-window policy is incomplete");
 
   if (snapshot.sources?.api) {
@@ -63,6 +72,11 @@ export function validateSnapshot(snapshot) {
     if (apiCount < MIN_GO_API_MODELS) errors.push(`Go models API found ${apiCount} models; refusing baseline update`);
     if (!snapshot.api?.models || snapshot.api.models.length !== apiCount) errors.push("Go models API semantic model list is incomplete");
     if (new Set(snapshot.api?.modelIds ?? []).size !== apiCount) errors.push("Go models API contains duplicate model IDs");
+    if (snapshot.api?.catalog) {
+      if (!Array.isArray(snapshot.api.catalog) || snapshot.api.catalog.length !== apiCount) errors.push("Go models API structured catalog is incomplete");
+      if (new Set(snapshot.api.catalog.map((model) => model.id)).size !== apiCount) errors.push("Go models API structured catalog contains duplicate model IDs");
+      if (!snapshot.api.catalogById || Object.keys(snapshot.api.catalogById).length !== apiCount) errors.push("Go models API catalog index is incomplete");
+    }
   }
 
   for (const [name, row] of [...Object.entries(snapshot.docs?.requests ?? {}), ...Object.entries(snapshot.docs?.requestsPlus ?? {})]) {
@@ -72,12 +86,19 @@ export function validateSnapshot(snapshot) {
       for (const field of ["requests5h", "requestsWeek", "requestsMonth"]) {
         if (row[field] != null) errors.push(`${name}.${field} must be null when docs limitState=${state}`);
       }
-      if (state === "unlimited" && row.limitEvidence !== "docs_explicit_unlimited") errors.push(`${name}.limitEvidence does not explicitly support docs unlimited state`);
-      if (state === "unknown" && row.limitEvidence !== "docs_empty_row") errors.push(`${name}.limitEvidence does not explain docs unknown state`);
+      const unlimitedEvidence = consoleDocs
+        ? ["docs_explicit_unlimited", "landing_explicit_unlimited"]
+        : ["docs_explicit_unlimited"];
+      const unknownEvidence = consoleDocs
+        ? ["docs_empty_row", "api_only_no_estimate", "landing_estimate_missing"]
+        : ["docs_empty_row"];
+      if (state === "unlimited" && !unlimitedEvidence.includes(row.limitEvidence)) errors.push(`${name}.limitEvidence does not explicitly support docs unlimited state`);
+      if (state === "unknown" && !unknownEvidence.includes(row.limitEvidence)) errors.push(`${name}.limitEvidence does not explain docs unknown state`);
       continue;
     }
     if (state !== "finite") errors.push(`${name}.limitState is invalid`);
-    if (row.limitEvidence !== "docs_numeric") errors.push(`${name}.limitEvidence does not support finite docs state`);
+    const finiteEvidence = consoleDocs ? ["docs_numeric", "landing_estimate"] : ["docs_numeric"];
+    if (!finiteEvidence.includes(row.limitEvidence)) errors.push(`${name}.limitEvidence does not support finite docs state`);
     for (const field of ["requests5h", "requestsWeek", "requestsMonth"]) {
       if (!Number.isSafeInteger(row[field]) || row[field] <= 0) errors.push(`${name}.${field} is invalid`);
     }
@@ -227,9 +248,9 @@ function sameHot(a, b) {
     && sameSourceState(a.sourceState?.api, b.sourceState?.api);
 }
 
-async function inspectSources(env, fetchImpl, hot) {
-  const goUrl = env.OPENCODE_GO_URL || "https://opencode.ai/go";
-  const docsUrl = env.OPENCODE_DOCS_URL || "https://opencode.ai/docs/go/";
+async function inspectSources(env, fetchImpl, hot, now = new Date()) {
+  const goUrl = env.OPENCODE_GO_URL || "https://opencode.ai/console/go";
+  const docsUrl = env.OPENCODE_DOCS_URL || "https://opencode.ai/docs/console/go/";
   const apiUrl = String(env.OPENCODE_GO_MODELS_URL ?? "").trim() || null;
   const previousGoSource = hot?.sourceState?.go ?? null;
   const previousDocsSource = hot?.sourceState?.docs ?? null;
@@ -246,10 +267,14 @@ async function inspectSources(env, fetchImpl, hot) {
     apiResponse ? inspectSource({ response: apiResponse, previousSource: previousApiSource, prepare: prepareGoModelsApi }) : Promise.resolve(null),
   ]);
 
-  const sourceState = { go: go.sourceState, docs: docs.sourceState };
+  const validatedAt = now.toISOString();
+  const sourceState = {
+    go: { ...go.sourceState, validatedAt },
+    docs: { ...docs.sourceState, validatedAt },
+  };
   const optimization = { go: go.mode, docs: docs.mode };
   if (api) {
-    sourceState.api = api.sourceState;
+    sourceState.api = { ...api.sourceState, validatedAt };
     optimization.api = api.mode;
   }
 
@@ -266,19 +291,21 @@ async function inspectSources(env, fetchImpl, hot) {
 }
 
 function buildCandidate(previous, inspected, now) {
-  const go = inspected.go.changed
+  const parsedGo = inspected.go.changed
     ? parsePreparedGoPage(inspected.go.prepared)
     : previous?.go;
-  const docs = inspected.docs.changed
+  const parsedDocs = inspected.docs.changed
     ? parsePreparedDocsPage(inspected.docs.prepared)
     : previous?.docs;
-  const api = inspected.api
+  const parsedApi = inspected.api
     ? inspected.api.changed
       ? inspected.api.prepared?.api
       : previous?.api
     : null;
-  if (!go || !docs) throw new Error("A semantic baseline is required to reuse an unchanged source");
-  if (inspected.api && !api) throw new Error("A Go models API baseline is required to reuse an unchanged API source");
+  if (!parsedGo || !parsedDocs) throw new Error("A semantic baseline is required to reuse an unchanged source");
+  if (inspected.api && !parsedApi) throw new Error("A Go models API baseline is required to reuse an unchanged API source");
+  const api = inspected.api?.changed ? preserveGoApiEconomics(parsedApi, previous?.api, now) : parsedApi;
+  const { go, docs } = enrichGoSnapshot(parsedGo, parsedDocs, api);
 
   const sources = { go: inspected.goUrl, docs: inspected.docsUrl };
   if (inspected.apiUrl) sources.api = inspected.apiUrl;
@@ -303,7 +330,7 @@ function buildCandidate(previous, inspected, now) {
 export async function collectSnapshot(env, fetchImpl = fetch, now = new Date(), previous = null) {
   const requireApi = Boolean(String(env.OPENCODE_GO_MODELS_URL ?? "").trim());
   const hot = hotFromSnapshot(previous, requireApi);
-  const inspected = await inspectSources(env, fetchImpl, hot);
+  const inspected = await inspectSources(env, fetchImpl, hot, now);
   const snapshot = buildCandidate(previous, inspected, now);
   return {
     snapshot,
@@ -317,15 +344,75 @@ export async function readSnapshot(env) {
   return env.STATE.get(SNAPSHOT_KEY, { type: "json" });
 }
 
+function latestIso(...values) {
+  let best = null;
+  let bestMs = -Infinity;
+  for (const value of values) {
+    const ms = Date.parse(value ?? "");
+    if (Number.isFinite(ms) && ms > bestMs) {
+      best = value;
+      bestMs = ms;
+    }
+  }
+  return best;
+}
+
+/**
+ * Merge the lightweight periodic source-validation timestamps from HOT_KEY into
+ * a stored semantic snapshot without writing the full snapshot on unchanged
+ * polls. Semantic `checkedAt` remains the last full-snapshot write; catalog
+ * freshness uses the API source's latest successful validation.
+ */
+export function applyEffectiveObservation(snapshot, hot) {
+  if (!snapshot) return snapshot;
+  const state = hot?.sourceState ?? {};
+  const sourceValidatedAt = latestIso(state.go?.validatedAt, state.docs?.validatedAt, state.api?.validatedAt);
+  const catalogValidatedAt = state.api?.fingerprint === snapshot.sourceState?.api?.fingerprint
+    && state.api?.fingerprint ? state.api.validatedAt ?? null : null;
+  const catalogSource = snapshot.api?.catalogSource ?? "unknown";
+  const lastGood = catalogSource === "last-good";
+  const storedCatalogAt = snapshot.api?.catalogFetchedAt ?? null;
+  const effectiveCatalogAt = lastGood ? storedCatalogAt : latestIso(catalogValidatedAt, storedCatalogAt);
+  const api = snapshot.api ? {
+    ...snapshot.api,
+    ...(effectiveCatalogAt ? { catalogFetchedAt: effectiveCatalogAt } : {}),
+    catalogValidatedAt: lastGood ? null : catalogValidatedAt,
+    catalogLastGoodAt: lastGood ? storedCatalogAt : null,
+  } : null;
+  return {
+    ...snapshot,
+    ...(api ? { api } : {}),
+    validation: {
+      semanticCheckedAt: snapshot.checkedAt ?? null,
+      sourceValidatedAt,
+      catalogValidatedAt: lastGood ? null : catalogValidatedAt,
+      catalogObservedAt: effectiveCatalogAt,
+      catalogSource,
+      catalogLastGoodAt: lastGood ? storedCatalogAt : null,
+    },
+  };
+}
+
+export async function readEffectiveSnapshot(env) {
+  const [snapshot, hot] = await Promise.all([readSnapshot(env), readHot(env)]);
+  return applyEffectiveObservation(snapshot, hot);
+}
+
 export function validateTransition(previous, snapshot) {
   if (!previous) return;
   /** @type {Array<[string, number, number, number, number]>} */
   const checks = [
     ["chart", countKeys(previous.go?.chart), countKeys(snapshot.go?.chart), 0.60, 4],
-    ["docs request table", countKeys(previous.docs?.requests), countKeys(snapshot.docs?.requests), 0.40, 5],
-    ["docs pricing table", countKeys(previous.docs?.pricing), countKeys(snapshot.docs?.pricing), 0.50, 8],
-    ["docs request profiles", countKeys(previous.docs?.profiles), countKeys(snapshot.docs?.profiles), 0.50, 5],
   ];
+  if (snapshot.docs?.mode !== "console") {
+    checks.push(
+      ["docs request table", countKeys(previous.docs?.requests), countKeys(snapshot.docs?.requests), 0.40, 5],
+      ["docs pricing table", countKeys(previous.docs?.pricing), countKeys(snapshot.docs?.pricing), 0.50, 8],
+      ["docs request profiles", countKeys(previous.docs?.profiles), countKeys(snapshot.docs?.profiles), 0.50, 5],
+    );
+  } else {
+    checks.push(["docs pricing table", countKeys(previous.docs?.pricing), countKeys(snapshot.docs?.pricing), 0.50, 8]);
+  }
   if (previous.api && snapshot.api) {
     checks.push(["Go API models", previous.api.modelIds?.length ?? 0, snapshot.api.modelIds?.length ?? 0, 0.50, 8]);
   }
@@ -393,7 +480,7 @@ export async function runWatch(env, { fetchImpl = fetch, now = new Date(), force
     hot = hotFromSnapshot(previous, requireApi);
   }
 
-  const inspected = await inspectSources(env, fetchImpl, hot);
+  const inspected = await inspectSources(env, fetchImpl, hot, now);
   const optimization = inspected.optimization;
   const sourceStateDirty = !hot || !sameHot(hot, inspected.hot);
   const semanticDirty = !hot || inspected.go.changed || inspected.docs.changed || Boolean(inspected.api?.changed);
@@ -403,7 +490,10 @@ export async function runWatch(env, { fetchImpl = fetch, now = new Date(), force
   // Absolute hot path: all configured upstream semantic regions are proven
   // identical. No semantic snapshot read, parser walk, validation, or diff engine.
   if (!semanticDirty && previous?.schema !== 1) {
-    if (sourceStateDirty) await writeHot(env, inspected.hot);
+    // Persist only the tiny validator/fingerprint record with the latest source
+    // validation time. The full semantic snapshot stays untouched when nothing
+    // semantic changed, so catalog freshness can advance without snapshot churn.
+    if (sourceStateDirty || validationStampDue(hot, inspected.hot)) await writeHot(env, inspected.hot);
 
     if (forceNotify || previousError) previous = await loadSnapshotIfNeeded(env, previous);
     if (forceNotify && previous) {
@@ -426,7 +516,7 @@ export async function runWatch(env, { fetchImpl = fetch, now = new Date(), force
   }
 
   previous = await loadSnapshotIfNeeded(env, previous);
-  const snapshot = buildCandidate(previous, inspected, now);
+  const snapshot = buildCandidate(applyEffectiveObservation(previous, hot), inspected, now);
 
   if (!previous) {
     const notifyBootstrap = String(env.NOTIFY_ON_BOOTSTRAP ?? "true").toLowerCase() !== "false";
@@ -475,6 +565,7 @@ export async function runWatch(env, { fetchImpl = fetch, now = new Date(), force
     ...diffGoModelsApi(previous.api, snapshot.api),
   ];
   const needsApiBaseline = Boolean(snapshot.api && !previous.api);
+  const catalogStateChanged = snapshot.api?.catalogSource !== previous.api?.catalogSource;
 
   if (changes.length) {
     const regularChanges = changes.filter((change) => !isGoApiChange(change));
@@ -498,8 +589,8 @@ export async function runWatch(env, { fetchImpl = fetch, now = new Date(), force
     // A deployment can alter representation while leaving semantic data identical.
     // Persist the full snapshot only for schema/API-baseline migrations; otherwise
     // the tiny hot state is enough.
-    if (needsSchemaUpgrade || needsApiBaseline) await env.STATE.put(SNAPSHOT_KEY, JSON.stringify(snapshot));
-    if (sourceStateDirty || needsSchemaUpgrade || needsApiBaseline) await writeHot(env, inspected.hot);
+    if (needsSchemaUpgrade || needsApiBaseline || catalogStateChanged) await env.STATE.put(SNAPSHOT_KEY, JSON.stringify(snapshot));
+    if (sourceStateDirty || catalogStateChanged || validationStampDue(hot, inspected.hot)) await writeHot(env, inspected.hot);
     if (forceNotify) {
       const manual = buildBootMessage(snapshot, timeZone)
         .replace("OPENCODE GO WATCH · ARMED", "OPENCODE GO WATCH · MANUAL CHECK")
@@ -558,16 +649,17 @@ export async function recordFailure(env, error, { fetchImpl = fetch, now = new D
 }
 
 export async function getStatus(env) {
-  const [meta, snapshot, error] = await Promise.all([
+  const [meta, snapshot, error, hot] = await Promise.all([
     env.STATE.get(META_KEY, { type: "json" }),
     env.STATE.get(SNAPSHOT_KEY, { type: "json" }),
     env.STATE.get(ERROR_KEY, { type: "json" }),
+    readHot(env),
   ]);
   return {
     ok: !error,
     configured: await telegramConfigured(env),
     meta: meta ?? null,
     error: error ?? null,
-    snapshot: snapshot ?? null,
+    snapshot: applyEffectiveObservation(snapshot, hot),
   };
 }

@@ -1,15 +1,16 @@
 import { assessGoAllowanceState, canonicalModelKey } from "./parsers.js";
+import { buildConsoleUsageRanking } from "./console-usage-yield.js";
 import {
   basePricingName,
   buildGoUsageYieldRanking as buildGoUsageYieldRankingCore,
+  buildZenUsageYieldRanking as buildZenUsageYieldRankingCore,
+  usageYieldFor as legacyUsageYieldFor,
 } from "./usage-yield-core.js";
 
 export {
   basePricingName,
   buildStandardWorkloadCorpus,
-  buildZenUsageYieldRanking,
   peakFractionFromNotes,
-  usageYieldFor,
 } from "./usage-yield-core.js";
 
 const EPSILON = 1e-12;
@@ -123,7 +124,9 @@ function unrankedChartOnly(name) {
  * economics. Chart-only models remain visible as provisional availability signals,
  * while profile/pricing-only rows are enrichment and cannot create phantom models.
  */
-export function buildGoUsageYieldRanking(snapshot) {
+export function buildGoUsageYieldRanking(snapshot, options = {}) {
+  const current = buildConsoleUsageRanking(snapshot, "go", options);
+  if (current) return current;
   const core = buildGoUsageYieldRankingCore(snapshot);
   const docs = snapshot?.docs ?? {};
   const chart = snapshot?.go?.chart ?? {};
@@ -198,4 +201,12 @@ export function buildGoUsageYieldRanking(snapshot) {
     byKey,
     total: paidTotal,
   };
+}
+
+export function buildZenUsageYieldRanking(snapshot, calibrationSource = null) {
+  return buildConsoleUsageRanking(snapshot, "zen") ?? buildZenUsageYieldRankingCore(snapshot, calibrationSource);
+}
+
+export function usageYieldFor(ranking, modelName) {
+  return ranking?.byKey?.get("id:" + modelName) ?? legacyUsageYieldFor(ranking, modelName);
 }

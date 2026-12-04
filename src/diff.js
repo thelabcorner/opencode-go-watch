@@ -23,6 +23,11 @@ const DOCS_CHANGE_TYPES = new Set([
   "usage_note_removed",
   "usage_note_changed",
   "usage_copy_changed",
+  "plan_policy_changed",
+  "plan_changed",
+  "privacy_changed",
+  "model_metadata_changed",
+  "model_type_changed",
   "go_plus_request_row_added",
   "go_plus_request_row_removed",
   "go_plus_pricing_row_added",
@@ -31,9 +36,10 @@ const DOCS_CHANGE_TYPES = new Set([
 
 const WRAPPED_REGION_RE = /<span\b(?=[^>]*\bdata-regions\b)[^>]*>\s*\(\s*<a\b(?=[^>]*\bhref="([^"]+)")[^>]*>\s*limited\s+regions\s*<\/a>\s*\)\s*<\/span>/gi;
 const DIRECT_REGION_RE = /<a\b(?=[^>]*\bdata-regions\b)(?=[^>]*\bhref="([^"]+)")[^>]*>\s*\(?\s*limited\s+regions\s*\)?\s*<\/a>/gi;
-const MONITOR_ITEM_RE = /<(?:span|div)\b(?=[^>]*\bdata-model="[^"]+")[^>]*>/gi;
+const MONITOR_ITEM_RE = /<(?:span|div|tr)\b(?=[^>]*\bdata-model="[^"]+")[^>]*>/gi;
 const DATA_MODEL_RE = /\bdata-model="([^"]+)"/i;
 const DATA_NAME_RE = /<span\b[^>]*\bdata-name(?:="[^"]*")?[^>]*>([\s\S]*?)<\/span>/i;
+const MODEL_NAME_TITLE_RE = /<span\b(?=[^>]*\bdata-layer="model-name")[^>]*\btitle="([^"]*)"/i;
 const BDI_RE = /<bdi\b[^>]*>([\s\S]*?)<\/bdi>/i;
 
 function same(a, b) { return Object.is(a, b); }
@@ -149,7 +155,7 @@ function chartIdsFromMonitor(structure) {
     if (!modelId) continue;
     const end = i + 1 < starts.length ? starts[i + 1].index : source.length;
     const segment = source.slice(current.index, end);
-    const name = decodeMonitorText(DATA_NAME_RE.exec(segment)?.[1] ?? BDI_RE.exec(segment)?.[1]);
+    const name = decodeMonitorText(MODEL_NAME_TITLE_RE.exec(current.tag)?.[1] ?? DATA_NAME_RE.exec(segment)?.[1] ?? BDI_RE.exec(segment)?.[1]);
     if (name) ids[name] = modelId;
   }
   return ids;
@@ -218,6 +224,33 @@ export function diffSnapshots(before, after) {
     changes.push(...diffExistingMapFields({ before: normalizedRequestMap(before.docs.requestsPlus), after: normalizedRequestMap(after.docs.requestsPlus), changedType: "request_limit_changed", fields: ["limitState"] }).map((change) => ({ ...change, plan: "Go Plus" })));
   }
   changes.push(...diffMap({ before: before.docs.profiles, after: after.docs.profiles, addedType: "request_profile_added", removedType: "request_profile_removed", changedType: "request_profile_changed", fields: ["inputTokens", "cachedTokens", "outputTokens"] }));
+  for (const field of ["fiveHourPercent", "weeklyPercent", "monthlyPercent", "rollingWindowHours", "weeklyReset", "monthlyReset"]) {
+    const oldValue = before.docs.planPolicy?.[field] ?? null;
+    const newValue = after.docs.planPolicy?.[field] ?? null;
+    if (!same(oldValue, newValue)) changes.push({ type: "plan_policy_changed", key: "usage-window", field, before: oldValue, after: newValue });
+  }
+  changes.push(...diffMap({
+    before: before.docs.plans ?? {},
+    after: after.docs.plans ?? {},
+    addedType: "plan_changed",
+    removedType: "plan_changed",
+    changedType: "plan_changed",
+    fields: ["priceUsd", "memberPriceUsd", "minimumMembers", "included"],
+  }));
+  const privacyKeys = new Set([...Object.keys(before.docs.privacyById ?? {}), ...Object.keys(after.docs.privacyById ?? {})]);
+  for (const key of [...privacyKeys].sort()) {
+    const oldRow = before.docs.privacyById?.[key] ?? null;
+    const newRow = after.docs.privacyById?.[key] ?? null;
+    if (!oldRow || !newRow) {
+      if (Boolean(oldRow) !== Boolean(newRow)) changes.push({ type: "privacy_changed", key, field: "presence", before: Boolean(oldRow), after: Boolean(newRow) });
+      continue;
+    }
+    for (const field of ["retention", "free", "quotaExempt", "hasUsablePricing"]) {
+      const oldValue = oldRow[field] ?? null;
+      const newValue = newRow[field] ?? null;
+      if (oldValue !== newValue) changes.push({ type: "privacy_changed", key, field, before: oldValue, after: newValue });
+    }
+  }
   changes.push(...diffMap({ before: before.docs.pricing, after: after.docs.pricing, addedType: "pricing_row_added", removedType: "pricing_row_removed", changedType: "pricing_changed", fields: ["inputPerM", "outputPerM", "cachedReadPerM", "cachedWritePerM", "usageUsd"] }));
   if (before.docs.pricingPlus && after.docs.pricingPlus) {
     changes.push(...diffMap({ before: before.docs.pricingPlus, after: after.docs.pricingPlus, addedType: "go_plus_pricing_row_added", removedType: "go_plus_pricing_row_removed", changedType: "pricing_changed", fields: ["inputPerM", "outputPerM", "cachedReadPerM", "cachedWritePerM", "usageUsd"] }).map((change) => ({ ...change, plan: "Go Plus" })));

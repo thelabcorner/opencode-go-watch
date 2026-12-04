@@ -18,10 +18,19 @@ test("Docker liveness cannot deadlock semantic recovery", () => {
   assert.match(compose, /condition:\s*service_healthy/);
 });
 
-test("homelab deployment fails closed when the Zen baseline stays empty", () => {
+const verifier = readFileSync(new URL("../scripts/verify-deployment.mjs", import.meta.url), "utf8");
+
+test("homelab deployment fails closed unless fresh Go and Zen economics are ready", () => {
   assert.match(workflow, /runs-on: \[self-hosted, homelab\]/);
-  assert.match(workflow, /docker compose -f .*compose\.yml.* up -d --build/);
-  assert.match(workflow, /\/zen\/health/);
-  assert.match(workflow, /zen\.modelCount > 0/);
-  assert.match(workflow, /Zen never populated a non-zero model baseline/);
+  assert.match(workflow, /docker compose -f .*compose\.yml.* up -d --build --force-recreate/);
+  assert.match(workflow, /docker exec opencode-go-watch node scripts\/verify-deployment\.mjs/);
+  assert.match(workflow, /fresh Go\/Zen Console economics were not ready/);
+  assert.match(verifier, /get\("\/health"\)/);
+  assert.match(verifier, /get\("\/zen\/health"\)/);
+  assert.match(verifier, /get\("\/catalog"\)/);
+  assert.match(verifier, /get\("\/zen\/catalog"\)/);
+  assert.match(verifier, /zen\.modelCount > 0/);
+  assert.match(verifier, /catalog\.stale === false/);
+  assert.match(verifier, /official-console-catalog/);
+  assert.match(verifier, /"go", "go-plus", "go-teams"/);
 });

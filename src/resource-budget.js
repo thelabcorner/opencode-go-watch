@@ -1,4 +1,22 @@
 export const FAILURE_REMINDER_MS = 6 * 60 * 60 * 1000;
+// Lightweight validation stamps stay inside the thirty-minute freshness
+// window without writing on every manual poll.
+export const VALIDATION_STAMP_MS = 10 * 60 * 1000;
+
+export function validationStampDue(previous, next) {
+  if (!previous || previous.schema !== next?.schema) return true;
+  const before = previous.sourceState ?? {};
+  const after = next.sourceState ?? {};
+  for (const [key, value] of Object.entries(after)) {
+    const prior = before[key];
+    if (!prior || prior.fingerprint !== value.fingerprint || prior.etag !== value.etag ||
+        prior.lastModified !== value.lastModified) return true;
+    const oldAt = Date.parse(prior.validatedAt ?? "");
+    const newAt = Date.parse(value.validatedAt ?? "");
+    if (!Number.isFinite(oldAt) || newAt - oldAt >= VALIDATION_STAMP_MS) return true;
+  }
+  return Object.keys(before).length !== Object.keys(after).length;
+}
 export const FAILURE_RETRY_MS = 60 * 60 * 1000;
 
 function errorMessage(error) {

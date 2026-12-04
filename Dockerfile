@@ -4,8 +4,8 @@
 FROM node:22-slim
 WORKDIR /app
 RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates wget && rm -rf /var/lib/apt/lists/*
-COPY package.json ./
-RUN npm install --ignore-scripts --no-audit --no-fund
+COPY package.json package-lock.json ./
+RUN npm ci --ignore-scripts --no-audit --no-fund
 COPY . .
 ENV WRANGLER_SEND_METRICS=false CI=true NPM_CONFIG_UPDATE_NOTIFIER=false
 EXPOSE 8787

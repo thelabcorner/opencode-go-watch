@@ -1,0 +1,40 @@
+<!doctype html><html><body>
+<table><thead><tr><th>Plan</th><th>Price</th><th>Included usage</th></tr></thead><tbody><tr><td><strong>Go</strong></td><td><strong>$10/month</strong></td><td>Lower-cost access to the models below</td></tr><tr><td><strong>Go Plus</strong></td><td><strong>$40/month</strong></td><td>Higher usage limits across the models below</td></tr><tr><td><strong>Go Teams</strong></td><td><strong>$20/member/month</strong>, 2-member minimum</td><td>Every member gets their own limits, $5/month higher than Go on every model</td></tr></tbody></table>
+<h2 id="usage-limits"><button type="button" data-slot="heading-link" data-heading-id="usage-limits" title="Copy link to this section">Usage limits</button><span data-slot="heading-copied" aria-live="polite" data-pagefind-ignore></span></h2>
+<p>The paid models you use on Go share one allowance. On Go Teams, each member has their own allowance across models.</p>
+<ul>
+<li>The <strong>5-hour limit</strong> is 20% of your monthly allowance. The window starts when you first use your allowance and lasts five hours.</li>
+<li>The <strong>weekly limit</strong> is 50% of your monthly allowance. It resets on Monday at 00:00 UTC.</li>
+<li>Your <strong>monthly allowance</strong> resets when a new paid period starts.</li>
+</ul>
+<p>Switching models draws from the same allowance. If you reach a limit, you can use a free model or turn on
+<a href="#usage-beyond-limits">Extra Usage</a> to use your Console credits until you have allowance available again.</p>
+<p>Each model’s <a href="https://opencode.ai/console/go#limits">monthly limit</a> shows how much usage your plan covers if you use only that model over the month.
+For example, $1.50 of usage on a model with a $15 limit uses 10% of your monthly allowance. So does $6 on a model
+with a $60 limit. Go responses report how much each request counted in <a href="/docs/console/api/inference#cost"><code>opencode.allowance</code></a>.</p>
+<p><a href="https://opencode.ai/console/go#pricing">Token prices</a> are per 1M tokens and are the same for Go, Go Plus, and Go Teams.</p>
+<p><a href="#decision-models">Decision</a> and <a href="#embedding-models">embedding</a> models come at list price, with no Go discount: their
+monthly limit matches what you pay, $10 on Go and $40 on Go Plus. On Go Teams it’s $15, $5 higher than Go as on every
+model.</p>
+<p><strong>Beam Contributor:</strong> Free. Not available in Angola, Belarus, Cambodia, China (including Hong Kong and Macau), Cuba, the Democratic Republic of the Congo, Equatorial Guinea, Iran, Iraq, Laos, Libya, Nigeria, North Korea, Russia, Syria, Turkmenistan, Uzbekistan, Venezuela, or the Crimea, Donetsk, and Luhansk regions of Ukraine.</p>
+<p><strong>Gemini 4 Argon:</strong> The 50% discount applies through November 30, 2026.</p>
+<h3 id="estimated-requests"><button type="button" data-slot="heading-link" data-heading-id="estimated-requests" title="Copy link to this section">Estimated requests</button><span data-slot="heading-copied" aria-live="polite" data-pagefind-ignore></span></h3>
+<p>Console’s Go page <a href="https://opencode.ai/console/go#limits">estimates requests per 5 hours</a> for each model, based on
+typical Go usage patterns. Actual usage varies.</p>
+<p>You can track your current usage in the <a href="https://opencode.ai/console">console</a>, or with the <a href="#usage">usage endpoint</a>.</p>
+<aside data-component="callout" data-type="tip" aria-label="Tip"><strong>Tip</strong><div>If you reach the usage limit, you can continue using the free models.</div></aside>
+<p>Usage limits may change as we learn from early usage and feedback.</p>
+<hr>
+<h3 id="usage-beyond-limits"><button type="button" data-slot="heading-link" data-heading-id="usage-beyond-limits" title="Copy link to this section">Usage beyond limits</button><span data-slot="heading-copied" aria-live="polite" data-pagefind-ignore></span></h3>
+<p>If you also have credits in your Console balance, you can turn on <strong>Extra Usage</strong> on the
+<strong>Go</strong> page. When enabled, Go will fall back to your <a href="/docs/console/models#pricing">pay-as-you-go balance</a>
+after you’ve reached your usage limits instead of blocking requests.</p>
+<p>Go Teams starts with <strong>Extra Usage</strong> on, and you can turn it off or on again on the <strong>Go</strong> page.</p>
+<h3 id="why-some-models-have-lower-usage"><button type="button" data-slot="heading-link" data-heading-id="why-some-models-have-lower-usage" title="Copy link to this section">Why some models have lower usage</button><span data-slot="heading-copied" aria-live="polite" data-pagefind-ignore></span></h3>
+<p>With Go, the included monthly usage varies by model.</p>
+<p>For most models, we make this work through bulk discounts and reserved GPU capacity. We then pass those savings on to you as higher monthly usage.</p>
+<p>For some models, we haven’t had the opportunity to negotiate a discount or host them at a lower cost, either because the model is new or because their public pricing is already discounted.</p>
+<p>For these models, you still get a little more than if you paid the model providers directly; this is why their included monthly usage is lower.</p>
+
+<table><thead><tr><th>Model</th><th>Data retention</th></tr></thead><tbody><tr><td>Grok 4.7</td><td>30 days</td></tr><tr><td>GPT 6 Luna</td><td>30 days</td></tr><tr><td>GPT 5.6 Luna</td><td>30 days</td></tr><tr><td>Claude Haiku 5.5</td><td>30 days</td></tr><tr><td>Gemini 4 Argon</td><td>55 days</td></tr><tr><td>GLM-5.3-Flash</td><td>0 days</td></tr><tr><td>GLM-5.3</td><td>0 days</td></tr><tr><td>Kimi K3.1 Pro</td><td>0 days</td></tr><tr><td>Kimi K3</td><td>0 days</td></tr><tr><td>LongCat 2.5</td><td>0 days</td></tr><tr><td>MiMo-V2.6-Pro</td><td>0 days</td></tr><tr><td>MiMo-V2.6-Flash</td><td>0 days</td></tr><tr><td>Qwen4 Max</td><td>0 days</td></tr><tr><td>Qwen3.8 Max</td><td>0 days</td></tr><tr><td>Qwen3.8 Flash</td><td>0 days</td></tr><tr><td>Qwen3.7 Plus</td><td>0 days</td></tr><tr><td>MiniMax M3.1 Flash</td><td>0 days</td></tr><tr><td>MiniMax M3</td><td>0 days</td></tr><tr><td>Muse Spark 1.3 Contributor</td><td>Not ZDR</td></tr><tr><td>Muse Spark 1.2 Contributor</td><td>Not ZDR</td></tr><tr><td>DeepSeek V4.1 Flash</td><td>0 days*</td></tr><tr><td>DeepSeek V4 Pro</td><td>0 days*</td></tr><tr><td>Hy4</td><td>0 days</td></tr><tr><td>Hy4 preview</td><td>0 days</td></tr><tr><td>Hy3</td><td>0 days</td></tr><tr><td>Step 5</td><td>0 days</td></tr><tr><td>Beam Contributor</td><td>30 days</td></tr><tr><td>Iceman Contributor Free</td><td>Not ZDR</td></tr><tr><td>Hy4 flash</td><td>0 days</td></tr></tbody></table>
+</body></html>

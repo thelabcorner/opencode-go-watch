@@ -198,12 +198,39 @@ function renderBlocks(changes, snapshot, calibrationSource) {
       case "zen_model_object_changed":
         blocks.push("🔌 <b>ZEN API MODEL TYPE CHANGED</b>\n<code>" + esc(change.key) + "</code>\n<code>" + esc(change.before ?? "none") + " → " + esc(change.after ?? "none") + "</code>");
         break;
+      case "zen_model_metadata_changed":
+        blocks.push(`🧬 <b>ZEN MODEL METADATA CHANGED</b>\n<code>${esc(change.key)}</code>\n${esc(change.field)}: <code>${esc(change.before ?? "none")} → ${esc(change.after ?? "none")}</code>`);
+        break;
+      case "zen_model_pricing_changed":
+        blocks.push(`💰 <b>ZEN STRUCTURED PRICE CHANGED</b>\n<code>${esc(change.key)}</code>\n<code>${esc(JSON.stringify(change.before))}</code>\n↓\n<code>${esc(JSON.stringify(change.after))}</code>`);
+        break;
+      case "zen_landing_price_changed": {
+        const drop = typeof change.before === "number" && typeof change.after === "number" && change.after < change.before;
+        blocks.push(`${drop ? "🏷️" : "💰"} <b>ZEN DISPLAYED PRICE CHANGED</b>\n<code>${esc(change.key)}</code> · ${esc(change.field)}: <code>${money(change.before)} → ${money(change.after)}</code>${change.percent == null ? "" : `  ${drop ? "▼" : "▲"} ${pct(change.percent)}`}`);
+        break;
+      }
+      case "zen_landing_sale_changed":
+        blocks.push(`🏷️ <b>ZEN SALE LABEL CHANGED</b>\n<code>${esc(change.key)}</code>: <code>${esc(change.before ?? "none")} → ${esc(change.after ?? "none")}</code>`);
+        break;
+      case "zen_landing_model_added":
+        blocks.push(`🆕 <b>ZEN LANDING ROW ADDED</b>\n<code>${esc(change.key)}</code>`);
+        break;
+      case "zen_landing_model_removed":
+        blocks.push(`🗑 <b>ZEN LANDING ROW REMOVED</b>\n<code>${esc(change.key)}</code>`);
+        break;
+      case "zen_landing_offer_added":
+        blocks.push(`🏷️ <b>ZEN DISPLAYED OFFER ADDED</b>\n${esc(change.after)}`);
+        break;
+      case "zen_landing_offer_removed":
+        blocks.push(`🏷️ <b>ZEN DISPLAYED OFFER REMOVED</b>\n${esc(change.before)}`);
+        break;
       case "zen_consistency_changed":
         blocks.push(`⚠️ <b>ZEN DOCS / API COVERAGE CHANGED</b>\n<b>${esc(change.key)}</b>\n<code>${esc(JSON.stringify(change.before))}</code>\n↓\n<code>${esc(JSON.stringify(change.after))}</code>`);
         break;
       case "zen_unclassified_docs_change":
       case "zen_unclassified_api_change":
-        blocks.push(`🟡 <b>UNCLASSIFIED ZEN CHANGE</b>\n<b>${change.type.includes("docs") ? "Zen docs" : "Zen models API"}</b>\nThe monitored source changed, but known Zen semantic fields stayed the same.\n\n<b>Before</b> <code>${esc(change.before || "(nothing)")}</code>\n<b>After</b> <code>${esc(change.after || "(nothing)")}</code>`);
+      case "zen_unclassified_landing_change":
+        blocks.push(`🟡 <b>UNCLASSIFIED ZEN CHANGE</b>\n<b>${change.type.includes("docs") ? "Zen docs" : change.type.includes("landing") ? "Zen landing" : "Zen models API"}</b>\nThe monitored source changed, but known Zen semantic fields stayed the same.\n\n<b>Before</b> <code>${esc(change.before || "(nothing)")}</code>\n<b>After</b> <code>${esc(change.after || "(nothing)")}</code>`);
         break;
       default:
         blocks.push(`• <b>${esc(change.type)}</b>`);
@@ -218,8 +245,9 @@ function headline(changes) {
   if (types.has("zen_free_model_removed")) return "🚫 <b>OPENCODE ZEN · FREE MODEL REMOVED</b>";
   if (types.has("zen_model_became_free")) return "🆓 <b>OPENCODE ZEN · MODEL IS NOW FREE</b>";
   if (types.has("zen_model_no_longer_free")) return "💳 <b>OPENCODE ZEN · FREE ACCESS ENDED</b>";
-  if (types.has("zen_offer_added")) return "🏷️ <b>OPENCODE ZEN · NEW OFFER / DISCOUNT</b>";
-  if (changes.some((change) => change.type === "zen_price_changed" && typeof change.before === "number" && typeof change.after === "number" && change.after < change.before)) return "🏷️ <b>OPENCODE ZEN · PRICE DROP</b>";
+  if (types.has("zen_offer_added") || types.has("zen_landing_offer_added")) return "🏷️ <b>OPENCODE ZEN · NEW OFFER / DISCOUNT</b>";
+  if (changes.some((change) => ["zen_price_changed", "zen_landing_price_changed", "zen_model_pricing_changed"].includes(change.type) && typeof change.before === "number" && typeof change.after === "number" && change.after < change.before)) return "🏷️ <b>OPENCODE ZEN · PRICE DROP</b>";
+  if (types.has("zen_landing_sale_changed")) return "🏷️ <b>OPENCODE ZEN · SALE CHANGED</b>";
   if (types.has("zen_model_added")) return "🆕 <b>OPENCODE ZEN · MODEL ADDED</b>";
   if (types.has("zen_model_removed")) return "🗑 <b>OPENCODE ZEN · MODEL REMOVED</b>";
   if ([...types].some((type) => type.includes("price") || type.includes("pricing"))) return "💰 <b>OPENCODE ZEN · PRICING UPDATE</b>";

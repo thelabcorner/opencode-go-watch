@@ -1,4 +1,5 @@
 import { canonicalMonitoredHtml, extractHtmlTables, extractSectionHtml, normalizeSpace, textContent } from "./html.js";
+import { isConsoleGoLanding, parseConsoleGoLanding, prepareConsoleGoLanding } from "./console-sources.js";
 
 const MONEY = /^\$\s*([\d.]+)$/;
 const INTEGER = /^-?\d+$/;
@@ -45,6 +46,7 @@ export function parseInteger(value) {
 
 export function parseMoney(value) {
   const source = compactScalar(value);
+  if (/^free$/i.test(source)) return 0;
   if (source === "-" || source === "—" || source === "") return null;
   const match = MONEY.exec(source.replaceAll(",", ""));
   return match ? Number(match[1]) : null;
@@ -92,7 +94,7 @@ export function limitStateOf(row) {
 function hasExplicitUnlimitedEvidence(row, source) {
   if (limitStateOf(row) !== "unlimited") return false;
   if (source === "chart") return ["chart_data_infinite", "chart_explicit_text", "chart_marker_and_text"].includes(row?.limitEvidence);
-  if (source === "docs") return row?.limitEvidence === "docs_explicit_unlimited";
+  if (source === "docs") return ["docs_explicit_unlimited", "landing_explicit_unlimited"].includes(row?.limitEvidence);
   return false;
 }
 
@@ -276,32 +278,42 @@ function rowsToPricingMap(rows) {
   return out;
 }
 
+export function parsePlanPolicy(sectionText) {
+  const source = String(sectionText ?? "");
+  const fiveMatch = /5\s*[-–—]?\s*hour(?:\s+limit)?\s*(?:is|—|–|-)\s*([\d.]+)\s*%/i.exec(source);
+  const weekMatch = /\bweekly(?:\s+limit)?\s*(?:is|—|–|-)\s*([\d.]+)\s*%/i.exec(source);
+  const monthMatch = /\bmonthly(?:\s+(?:limit|allowance))?\s*(?:is|—|–|-)\s*([\d.]+)\s*%/i.exec(source);
+  if (!fiveMatch || !weekMatch) return {};
+  const fiveHourPercent = Number(fiveMatch[1]);
+  const weeklyPercent = Number(weekMatch[1]);
+  const monthlyPercent = monthMatch ? Number(monthMatch[1]) : 100;
+  if (![fiveHourPercent, weeklyPercent, monthlyPercent].every(Number.isFinite) || monthlyPercent <= 0) return {};
+  return {
+    fiveHourPercent,
+    weeklyPercent,
+    monthlyPercent,
+    rollingWindowHours: 5,
+    weeklyReset: /monday\s+at\s+00:00\s+utc/i.test(source) ? "monday-utc" : null,
+    monthlyReset: /(?:new\s+)?paid\s+period/i.test(source) ? "paid-period" : null,
+  };
+}
+
 function parseLimits(sectionText) {
-  // Current docs define window limits as percentages of each model's monthly limit.
-  // Normalize that policy onto a $60 monthly reference so the existing snapshot
-  // fields stay compatible with historical {12,30,60} baselines without depending
-  // on the docs retaining a particular dollar example.
-  const fiveHourPercent = /5\s*[-–—]?\s*hour\s*[—–-]\s*([\d.]+)\s*%/i.exec(sectionText);
-  const weeklyPercent = /\bweekly\s*[—–-]\s*([\d.]+)\s*%/i.exec(sectionText);
-  const monthlyPercent = /\bmonthly\s*[—–-]\s*([\d.]+)\s*%/i.exec(sectionText);
-  if (fiveHourPercent && weeklyPercent && monthlyPercent) {
-    const five = Number(fiveHourPercent[1]);
-    const week = Number(weeklyPercent[1]);
-    const month = Number(monthlyPercent[1]);
-    if (Number.isFinite(five) && Number.isFinite(week) && Number.isFinite(month) && month > 0) {
-      const referenceMonthlyUsd = 60;
-      const normalized = (percent) => Number((referenceMonthlyUsd * percent / month).toFixed(6));
-      return {
-        fiveHourUsd: normalized(five),
-        weeklyUsd: normalized(week),
-        monthlyUsd: referenceMonthlyUsd,
-      };
-    }
+  const policy = parsePlanPolicy(sectionText);
+  if (Object.keys(policy).length) {
+    const referenceMonthlyUsd = 60;
+    const normalized = (percent) => Number((referenceMonthlyUsd * percent / policy.monthlyPercent).toFixed(6));
+    return {
+      fiveHourUsd: normalized(policy.fiveHourPercent),
+      weeklyUsd: normalized(policy.weeklyPercent),
+      monthlyUsd: referenceMonthlyUsd,
+    };
   }
 
   // Historical docs exposed explicit dollar values. Keep this fallback so archived
   // fixtures and older source representations remain parseable.
-  const fiveHour = /5\s*[-–—]?\s*hour\s*limit\s*[—–-]\s*\$([\d.]+)/i.exec(sectionText);
+  const fiveHour = /5\s*[-–—]?\s*hour(?:\s+limit)?\s*[—–-]\s*\$([\d.]+)/i.exec(sectionText);
+
   const weekly = /weekly\s*limit\s*[—–-]\s*\$([\d.]+)/i.exec(sectionText);
   const monthly = /monthly\s*limit\s*[—–-]\s*\$([\d.]+)/i.exec(sectionText);
   const out = {};
@@ -572,6 +584,7 @@ function buildGoMonitorStructure(chartHtml) {
  */
 export function prepareGoPage(html) {
   const source = String(html ?? "");
+  if (isConsoleGoLanding(source)) return prepareConsoleGoLanding(source);
   const { chartHtml, chartStart } = graphSlice(source);
   const prefixEnd = chartStart >= 0 ? chartStart : source.length;
   const prefixStart = Math.max(0, prefixEnd - MAX_PROMO_PREFIX);
@@ -588,6 +601,8 @@ export function prepareGoPage(html) {
 
 export function parsePreparedGoPage(prepared) {
   const chart = {};
+
+  if (prepared?.mode === "console") return parseConsoleGoLanding(prepared);
 
   // Go/Go Plus comparison tables are explicitly two-tier. The first scalar
   // belongs to Go and the second to Go Plus, matching the named legend and
@@ -761,29 +776,140 @@ function extractUsageNotes(usageText) {
   return notes;
 }
 
+function tablesHtmlWithHeaders(source, requiredHeaders) {
+  const blocks = String(source ?? "").match(/<table\b[^>]*>[\s\S]*?<\/table>/gi) ?? [];
+  return blocks.filter((block) => {
+    const rows = extractHtmlTables(block);
+    const headers = rows[0] ?? [];
+    return requiredHeaders.every((needle) => headers.some((header) => canonicalHeader(header).includes(canonicalHeader(needle))));
+  });
+}
+
+function tableHtmlWithHeaders(source, requiredHeaders) {
+  return tablesHtmlWithHeaders(source, requiredHeaders)[0] ?? "";
+}
+
+function planKey(value) {
+  const key = canonicalHeader(value);
+  if (key.includes("plus")) return "go-plus";
+  if (key.includes("team")) return "go-teams";
+  if (key === "go") return "go";
+  return key ? key.replace(/\s+/g, "-") : null;
+}
+
+function rowsToPlans(rows) {
+  const out = {};
+  if (!rows) return out;
+  const headers = rows[0] ?? [];
+  const plan = headerIndex(headers, "plan");
+  const price = headerIndex(headers, "price");
+  const included = headerIndex(headers, "included");
+  if ([plan, price, included].some((index) => index < 0)) return out;
+  for (let i = 1; i < rows.length; i++) {
+    const row = rows[i];
+    const key = planKey(row?.[plan]);
+    if (!key) continue;
+    const priceText = normalizeSpace(row[price]);
+    const memberMatch = /(\d+)[-\s]*member\s+minimum/i.exec(priceText);
+    out[key] = {
+      key,
+      name: normalizeSpace(row[plan]),
+      priceUsd: parseEffectiveMoney(priceText),
+      memberPriceUsd: /\bmember\b/i.test(priceText) ? parseEffectiveMoney(priceText) : null,
+      minimumMembers: memberMatch ? Number(memberMatch[1]) : null,
+      included: normalizeSpace(row[included]),
+    };
+  }
+  return out;
+}
+
+function rowsToPrivacy(rows) {
+  const out = {};
+  if (!rows) return out;
+  const headers = rows[0] ?? [];
+  const model = headerIndex(headers, "model");
+  const retention = headerIndex(headers, "data retention");
+  if (model < 0 || retention < 0) return out;
+  for (let i = 1; i < rows.length; i++) {
+    const row = rows[i];
+    if (!row?.[model]) continue;
+    out[normalizeSpace(row[model])] = normalizeSpace(row[retention]);
+  }
+  return out;
+}
+
+function rowsToPricingLoose(rows) {
+  const out = {};
+  if (!rows) return out;
+  const headers = rows[0] ?? [];
+  const model = headerIndex(headers, "model");
+  const input = headerIndex(headers, "input");
+  if (model < 0 || input < 0) return out;
+  const output = headerIndex(headers, "output");
+  const cachedRead = headerIndex(headers, "cached read");
+  const cachedWrite = headerIndex(headers, "cached write");
+  const usage = headerIndex(headers, ["usage", "monthly limit", "monthly usage", "included usage"]);
+  for (let i = 1; i < rows.length; i++) {
+    const row = rows[i];
+    const label = normalizeSpace(row?.[model]);
+    if (!label) continue;
+    out[label] = {
+      inputPerM: parseMoney(row[input]),
+      outputPerM: output < 0 ? null : parseMoney(row[output]),
+      cachedReadPerM: cachedRead < 0 ? null : parseMoney(row[cachedRead]),
+      cachedWritePerM: cachedWrite < 0 ? null : parseMoney(row[cachedWrite]),
+      usageUsd: usage < 0 ? null : parseEffectiveMoney(row[usage]),
+    };
+  }
+  return out;
+}
+
 export function prepareDocsPage(html) {
   const source = String(html ?? "");
   const usageHtml = extractSectionHtml(source, "Usage\\s+limits") || source;
-  // Visible copy is already tracked separately as usageText. This structural form
-  // retains unknown tags/attributes while avoiding a duplicate copy of all text.
-  const monitorStructure = canonicalMonitoredHtml(usageHtml, { includeText: false });
-  return { usageHtml, monitorStructure, fingerprintSource: usageHtml };
+  const planHtml = tableHtmlWithHeaders(source, ["plan", "price", "included"]);
+  const privacyHtml = tableHtmlWithHeaders(source, ["model", "data retention"]);
+  const nonChatPricingHtml = tablesHtmlWithHeaders(source, ["model", "model id", "input"]).join("\n");
+  const parseHtml = `${usageHtml}\n${planHtml}\n${privacyHtml}\n${nonChatPricingHtml}`;
+  const monitorStructure = canonicalMonitoredHtml(parseHtml, { includeText: false });
+  // Keep raw structural bytes in the fingerprint so unfamiliar attributes are
+  // not silently dropped before the semantic parser sees a changed document.
+  return { usageHtml, parseHtml, planHtml, privacyHtml, monitorStructure, fingerprintSource: parseHtml };
 }
 
 export function parsePreparedDocsPage(prepared) {
   const usageText = textContent(prepared.usageHtml);
-  const tables = extractHtmlTables(prepared.usageHtml);
+  const tables = extractHtmlTables(prepared.parseHtml ?? prepared.usageHtml);
   const requestTable = findTable(tables, ["model", "requests per 5 hour", "requests per week", "requests per month"]);
   const pricingTable = findTable(tables, ["model", "input", "output", "cached read", ["usage", "monthly limit", "monthly usage", "included usage"]]);
+  const planTable = findTable(tables, ["plan", "price", "included"]);
+  const privacyTable = findTable(tables, ["model", "data retention"]);
   const allRequestTables = tables.filter((rows) => rows[0] && headerIndex(rows[0], "model") >= 0 && headerIndex(rows[0], "requests per 5 hour") >= 0 && headerIndex(rows[0], "requests per week") >= 0 && headerIndex(rows[0], "requests per month") >= 0);
   const allPricingTables = tables.filter((rows) => rows[0] && headerIndex(rows[0], "model") >= 0 && headerIndex(rows[0], "input") >= 0 && headerIndex(rows[0], "output") >= 0 && headerIndex(rows[0], "cached read") >= 0 && headerIndex(rows[0], ["usage", "monthly limit", "monthly usage", "included usage"]) >= 0);
 
-  if (!requestTable) throw new Error("Docs parser could not find request-count table");
-  if (!pricingTable) throw new Error("Docs parser could not find pricing table");
+  // The October 2026 Console docs moved the chat model catalog to the models API.
+  // The docs now carry the plan cards, usage-window policy, privacy table, and
+  // non-chat list prices. Treat the API-first representation as a first-class mode
+  // instead of demanding the obsolete request/profile tables.
+  const consoleMode = Boolean(planTable) && (!requestTable || !pricingTable);
+
+  if (!consoleMode) {
+    if (!requestTable) throw new Error("Docs parser could not find request-count table");
+    if (!pricingTable) throw new Error("Docs parser could not find pricing table");
+  }
 
   const limits = parseLimits(usageText);
-  const requests = rowsToRequestMap(requestTable);
-  const pricing = rowsToPricingMap(pricingTable);
+  const planPolicy = parsePlanPolicy(usageText);
+  const plans = rowsToPlans(planTable);
+  const privacy = rowsToPrivacy(privacyTable);
+  const requests = requestTable ? rowsToRequestMap(requestTable) : {};
+  let pricing = pricingTable ? rowsToPricingMap(pricingTable) : {};
+  if (consoleMode) {
+    for (const rows of tables) {
+      if (!rows[0] || headerIndex(rows[0], "model") < 0 || headerIndex(rows[0], "input") < 0) continue;
+      Object.assign(pricing, rowsToPricingLoose(rows));
+    }
+  }
   // The docs render both tab bodies into SSR. Preserve the independently
   // published Go Plus allowances instead of silently discarding the second
   // table. Historical single-plan documents keep the fields absent.
@@ -793,12 +919,21 @@ export function parsePreparedDocsPage(prepared) {
   const notes = extractUsageNotes(usageText);
 
   if (Object.keys(limits).length !== 3) throw new Error("Docs parser could not parse all three dollar limits");
-  if (!Object.keys(requests).length) throw new Error("Docs parser request-count table was empty");
-  if (!Object.keys(pricing).length) throw new Error("Docs parser pricing table was empty");
-  if (!Object.keys(profiles).length) throw new Error("Docs parser request profiles were empty");
+  if (consoleMode) {
+    if (!Object.keys(plans).length) throw new Error("Docs parser plan table was empty");
+    if (!Object.keys(planPolicy).length) throw new Error("Docs parser could not parse the usage-window policy");
+  } else {
+    if (!Object.keys(requests).length) throw new Error("Docs parser request-count table was empty");
+    if (!Object.keys(pricing).length) throw new Error("Docs parser pricing table was empty");
+    if (!Object.keys(profiles).length) throw new Error("Docs parser request profiles were empty");
+  }
 
   return {
+    mode: consoleMode ? "console" : "legacy",
     limits,
+    planPolicy,
+    plans,
+    privacy,
     requests,
     pricing,
     ...(requestsPlus ? { requestsPlus } : {}),
